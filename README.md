@@ -67,6 +67,7 @@ client.
 - Matchmaking by rating, with a search timer and expected wait.
 - Bot accounts on the ladder that join when no player is found. They are not labelled in game.
 - Play with Bots: unrated practice against Tuk-Tuk.
+- Signed socket authentication, and rate limits on logins, signups and game events.
 
 ---
 
@@ -98,8 +99,8 @@ client.
         config/        db.js, units.js (unit data and rules)
         engine/        game actions, bot AI, matchmaking, rating balance
         routes/        auth.js (REST API)
-        sockets/       gameSocket.js (matches)
-        utils/         elo.js
+        sockets/       gameSocket.js (matches), debugEvents.js (local tests only)
+        utils/         elo.js, rate limits, socket tokens
         test-*.js      test scripts
         schema.sql
         server.js
@@ -158,8 +159,11 @@ Optional, for local testing only:
     DISCONNECT_GRACE_SECONDS=10
     ABSORB_CHOICE_SECONDS=20
     ENABLE_DEBUG_DRAW=true
+    ALLOW_TEST_SOCKETS=true
 
-Never set ENABLE_DEBUG_DRAW on a live server.
+Never set ENABLE_DEBUG_DRAW or ALLOW_TEST_SOCKETS on a live server. Both are
+also ignored when NODE_ENV=production. Most socket test scripts need
+ALLOW_TEST_SOCKETS=true.
 
 client/.env
 
@@ -185,8 +189,8 @@ Run from the project root, for example: node backend/test-units.js
 
 | Needs                         | Scripts (in backend/)                      |
 |-------------------------------|--------------------------------------------|
-| Nothing                       | test-units, test-detonation, test-heal, test-protector, test-draw-logic, test-actions, test-bot-ai, test-bot-history |
-| Running server                | test-assault-move, test-move-log, test-rejoin, test-deck, test-deck-match, test-leaderboard, test-bot-match, test-practice |
+| Nothing                       | test-units, test-detonation, test-heal, test-protector, test-draw-logic, test-actions, test-bot-ai, test-bot-history, test-debug-guard |
+| Running server                | test-assault-move, test-move-log, test-rejoin, test-deck, test-deck-match, test-leaderboard, test-bot-match, test-practice, test-socket-auth, test-rate-limit |
 | Server with ENABLE_DEBUG_DRAW | test-detonate, test-heal-live, test-protector-live, test-absorb-choice-live |
 
 test-bot-match also needs seeded bots. test-bot-balance needs only the database and seeded bots. test-practice also needs ENABLE_DEBUG_DRAW.
@@ -257,6 +261,7 @@ This project was built incrementally, commit by commit, following a deliberately
 21. Deck builder with saved decks
 22. Game rules, almanac and architecture documents
 23. ELO matchmaking, ladder bots, practice mode and bot rating balance
+24. Socket authentication, rate limits and production-safe debug events
 
 At each stage, changes were verified with real output (server logs, curl responses, or live two-browser-window tests) before moving forward, rather than trusting that generated code worked without proof.
 
@@ -311,6 +316,12 @@ Sessions were later moved into Postgres so they survive server restarts.
 The backend had been started from the project root, so .env was not loaded.
 Starting it from inside backend/ fixed it.
 
+**The server trusted the client's user id**
+Anyone could send another player's id over the socket and play as them. The
+client now fetches a short-lived signed token from the API, and the server takes
+the identity only from that token. A token was needed because the socket connects
+straight to Render, so the session cookie does not reach it.
+
 ---
 
 ## Ideation & Design Decisions
@@ -331,7 +342,6 @@ Starting it from inside backend/ fixed it.
 
 None of these are built yet.
 
-- Hardening: authenticated sockets and rate limiting.
 - Spectator mode.
 - Match history list on the profile page.
 - Better mobile layout.

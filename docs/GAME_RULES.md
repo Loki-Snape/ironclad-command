@@ -136,7 +136,7 @@ Skip, damage, repetition and no-move draws are checked when a turn ends.
 - A draw ends your win streak.
 - Ratings are saved after every finished match (win, loss or draw).
 
-## 12. Bots and practice
+## 13. Bots and practice
 
 - Ladder bots are accounts controlled by the server. Matches against them are
   rated and saved like any other match.

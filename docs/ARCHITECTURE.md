@@ -104,3 +104,13 @@ All paths start with /api/auth.
 - Socket events are not yet checked against the login session.
 - Client move highlights copy the server rules by hand.
 - A database error while a match is ending can leave that match stuck.
+
+## Security
+
+- Socket identity: on every connect the client gets a signed token, valid for
+  60 seconds, from GET /api/auth/socket-token. The server overwrites any userId
+  sent in an event with the one in the token.
+- Rate limits, kept in memory and cleared on restart: 10 failed logins per
+  username per 5 minutes, 30 signups per 10 minutes in total, and 30 socket
+  events per connection per 5 seconds.
+- Debug events are in backend/sockets/debugEvents.js and are off in production.
