@@ -1,158 +1,113 @@
 # Ironclad Command
 ### Tactical 3v3 Mech Squad Warfare
 
-A real-time, turn-based multiplayer tactical combat game built from scratch — featuring live matchmaking, server-authoritative combat resolution, a competitive ELO ranking system, and a full player progression system.
+A real-time, turn-based multiplayer tactics game. Build a 3-unit deck, get
+matched with another player and fight on an 11x11 board. The server checks
+every move, and results feed an ELO leaderboard.
 
-Year 2104. In the fallout of the Mechanical Schism, rogue commanders duel in high-stakes tactical combat arenas. Command an elite 3-mech squad across a 5x5 tactical grid and prove your dominance.
+**Play it:** https://ironclad-command.vercel.app
+(The first request can take 30-60 seconds while the free server wakes up.)
 
 ---
 
 ## Table of Contents
 
 1. [Overview](#overview)
-2. [Features](#features)
-3. [Tech Stack](#tech-stack)
-4. [Game Rules & Gameplay](#game-rules--gameplay)
+2. [Documentation](#documentation)
+3. [Features](#features)
+4. [Tech Stack](#tech-stack)
 5. [How to Play](#how-to-play)
 6. [Folder Structure](#folder-structure)
 7. [Local Setup](#local-setup)
 8. [Environment Variables](#environment-variables)
-9. [Deployment](#deployment)
-10. [Development Journey](#development-journey)
-11. [Bugs Faced & How They Were Fixed](#bugs-faced--how-they-were-fixed)
-12. [Ideation & Design Decisions](#ideation--design-decisions)
-13. [Future Scope](#future-scope)
+9. [Database](#database)
+10. [Testing](#testing)
+11. [Deployment](#deployment)
+12. [Development Journey](#development-journey)
+13. [Bugs Faced & How They Were Fixed](#bugs-faced--how-they-were-fixed)
+14. [Ideation & Design Decisions](#ideation--design-decisions)
+15. [Future Scope](#future-scope)
+16. [Author](#author)
 
 ---
 
 ## Overview
 
-Ironclad Command is a full-stack, real-time multiplayer web game. Two players are matched automatically via a live queue, determine turn order through a transparent number-guessing toss, then battle head-to-head on a 5x5 tactical grid using three mech classes with distinct roles. All game logic — movement validation, combat resolution, turn management — is enforced entirely on the server to prevent cheating. Match results feed into a persistent ELO rating system, a global leaderboard, and detailed player profiles.
+Year 2104. After the Mechanical Schism, rogue commanders duel in tactical
+combat arenas. Two players are paired from a live queue, decide who starts
+with a number-guessing toss, then battle with squads of three mechs.
 
-This project was built end-to-end: database design, backend API and WebSocket architecture, and a complete React frontend with a custom cyberpunk visual theme.
+I built it end to end: database, REST API, WebSocket game server and React
+client.
+
+---
+
+## Documentation
+
+- [Game Rules](docs/GAME_RULES.md): rules, units, draws and ratings.
+- [Unit Almanac](docs/ALMANAC.md): how to use and counter each unit.
+- [Architecture](docs/ARCHITECTURE.md): request flow, socket events, database.
 
 ---
 
 ## Features
 
-- **Account system** — signup/login with hashed passwords (bcrypt) and persistent sessions (refreshing the page keeps you logged in)
-- **Real-time matchmaking** — Socket.io-based queue that pairs players live, with stale-connection cleanup so cancelled or disconnected searches never leave "ghost" opponents
-- **Pre-match toss** — both players guess a number 1-100; a randomly generated target number determines who wins the guess and goes first; both guesses are revealed to both players for full transparency
-- **Turn-based tactical combat** — 5x5 grid, 3 Action Points per turn, movement (1 AP) and attacks (2 AP), auto-end-turn when AP is exhausted
-- **Three mech classes**:
-  - **Assault** — high HP, melee/short-range
-  - **Sniper** — low HP, long-range, high damage
-  - **Support** — balanced stats
-- **Server-authoritative state** — every move and attack is validated server-side (turn ownership, range, adjacency, occupied cells) so the client cannot cheat
-- **ELO rating system** — standard chess-style ELO (K=32) recalculated after every match and persisted to the database
-- **Global leaderboard** — ranked by ELO, showing win rate and matches played, with the current player's row highlighted
-- **Detailed player profiles** — ELO, global rank, win rate, loss rate, matches played, and current win streak (calculated from match history)
-- **Victory/Defeat screen** — shows the winner, ELO change (+/-), and a "Play Again" flow that returns safely to the home dashboard
-- **Fully responsive dark cyberpunk UI** — custom color palette, inline SVG unit icons, live health bars, turn indicators, and move/attack range highlighting
+- Accounts with hashed passwords and sessions that survive a refresh.
+- Real-time matchmaking and a transparent toss for the first turn.
+- Six unit types: Assault, Sniper, Support, Suicide Bomber, Doctor, Protector.
+- Deck builder: pick 3 different units, saved to your account.
+- 11x11 board with 3 Action Points per turn.
+- Abilities: detonate, heal and revive, and a shield that absorbs attacks.
+- Draws by agreement, inactivity, repetition, no legal moves or mutual
+  destruction.
+- Draw offers and resigning.
+- Disconnect grace period with rejoin on refresh.
+- Move history and unit details during the match.
+- ELO ratings, leaderboard and player profiles.
 
 ---
 
 ## Tech Stack
 
-**Frontend**
-- React (Vite)
-- Tailwind CSS
-- Socket.io-client
-
-**Backend**
-- Node.js + Express
-- Socket.io (WebSockets)
-- PostgreSQL (hosted on Neon.tech)
-- bcryptjs (password hashing)
-- express-session (session management)
-
-**Infrastructure**
-- Database: Neon.tech (serverless PostgreSQL)
-- Backend hosting: Render
-- Frontend hosting: Vercel
-
----
-
-## Game Rules & Gameplay
-
-### Squad Composition
-Each player commands 3 mechs, one of each class:
-
-| Class | HP | Attack | Range | Role |
-|---|---|---|---|---|
-| Assault | 100 | 35 | 1 (melee) | Tank / front line |
-| Sniper | 60 | 45 | 3 (long-range) | High damage, fragile |
-| Support | 80 | 20 | 2 (mid-range) | Balanced |
-
-### Turn Structure
-- Each turn grants **3 Action Points (AP)**
-- **Move**: 1 AP per tile (adjacent, unoccupied cells only)
-- **Attack**: 2 AP (target must be an enemy unit within the attacker's range, calculated via Manhattan distance)
-- Turn automatically ends when AP reaches 0, or a player can manually end their turn early
-- Victory is achieved when all 3 of the opponent's units reach 0 HP
-
-### The Toss
-Before battle begins, both players privately guess a number between 1 and 100. The server generates a random target number. Whoever's guess is closest to the target goes first. In the event of a tie, the first turn is assigned randomly. Both players' guesses and the target number are revealed to both sides after the toss, ensuring the process is transparent and verifiable.
-
-### ELO System
-Ratings start at 1200. After each match, both players' ratings are recalculated using the standard ELO formula with K=32:
-
-Expected(A) = 1 / (1 + 10^((RatingB - RatingA) / 400))
-NewRating(A) = RatingA + K * (ActualScore(A) - Expected(A))
-
+- **Client:** React, Vite, Tailwind CSS, Socket.io client, Oxlint
+- **Server:** Node.js, Express, Socket.io, bcryptjs, express-session,
+  connect-pg-simple
+- **Database:** PostgreSQL on Neon
+- **Hosting:** Vercel (client) and Render (server)
 
 ---
 
 ## How to Play
 
-1. **Sign up** or **log in** with a username and password
-2. From the **Home** dashboard, view your stats or click **Find Match**
-3. Wait in the matchmaking queue — you'll be paired with the next available opponent
-4. **Guess a number (1-100)** during the toss phase to determine who moves first
-5. On your turn: click one of your mechs to select it
-   - Green-ringed cells show valid moves (click to move, costs 1 AP)
-   - Amber-ringed cells show enemies in attack range (click to attack, costs 2 AP)
-6. Turn passes automatically when your AP hits 0, or click **End Turn** manually
-7. Destroy all 3 enemy mechs to win
-8. View your ELO change on the results screen, then **Play Again** or check the **Leaderboard** / **My Profile**
+1. Sign up or log in.
+2. Optional: open **My Profile** and save a deck.
+3. Click **Find Match** and guess a number from 1 to 100.
+4. On your turn, click one of your mechs, then a highlighted tile or enemy.
+   Use the **Ability** button for the Bomber and Doctor.
+5. Destroy all enemy mechs to win.
 
 ---
 
 ## Folder Structure
 
-```text
-ironclad-command/
-├── backend/
-│   ├── config/
-│   │   └── db.js            # PostgreSQL connection pool
-│   ├── routes/
-│   │   └── auth.js          # Signup, login, session, leaderboard, profile endpoints
-│   ├── sockets/
-│   │   └── gameSocket.js    # Matchmaking, toss, combat, turn logic
-│   ├── utils/
-│   │   └── elo.js           # ELO rating calculation
-│   ├── .env                 # Environment variables (not committed)
-│   ├── schema.sql           # Database schema
-│   └── server.js            # Express + Socket.io entry point
-├── client/
-│   ├── src/
-│   │   ├── api/
-│   │   │   └── auth.js      # Frontend API helper functions
-│   │   ├── components/
-│   │   │   ├── AuthScreen.jsx
-│   │   │   ├── HomeScreen.jsx
-│   │   │   ├── MatchmakingScreen.jsx
-│   │   │   ├── TossScreen.jsx
-│   │   │   ├── BattleGrid.jsx
-│   │   │   ├── LeaderboardScreen.jsx
-│   │   │   └── ProfileScreen.jsx
-│   │   ├── App.jsx          # Screen routing / state machine
-│   │   ├── index.css        # Tailwind + global styles
-│   │   └── socket.js        # Socket.io client singleton
-│   └── .env                 # Environment variables (not committed)
-└── README.md
-```
-
+    ironclad-command/
+      backend/
+        config/        db.js, units.js (unit data and rules)
+        routes/        auth.js (REST API)
+        sockets/       gameSocket.js (matches)
+        utils/         elo.js
+        test-*.js      test scripts
+        schema.sql
+        server.js
+      client/
+        src/
+          api/         REST helpers
+          components/  screens and battle UI
+          config/      unitMeta.js
+          App.jsx      screen state machine
+          socket.js
+        vercel.json
+      docs/            GAME_RULES.md, ALMANAC.md, ARCHITECTURE.md
 
 ---
 
