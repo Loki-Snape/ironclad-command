@@ -17,7 +17,7 @@ const DRAW_REASON_TEXT = {
   mutual_skip: 'Both players passed their turns twice in a row.',
   no_damage: 'No damage was dealt for too many turns.',
   repetition: 'The same position repeated too many times.',
-  no_moves: 'Neither side has any possible move.',
+  no_moves: 'A player is trapped with no possible moves, and no enemy can ever reach them.',
   debug: 'Draw triggered by a debug command.',
 };
 

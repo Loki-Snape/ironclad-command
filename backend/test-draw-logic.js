@@ -1,0 +1,107 @@
+require('dotenv').config();
+const initGameSockets = require('./sockets/gameSocket');
+const isDead = initGameSockets.isDeadPosition;
+
+function unit(id, owner, type, x, y, hp) {
+  return {
+    id,
+    owner,
+    type,
+    hp,
+    maxHp: 100,
+    x,
+    y,
+    atk: 35,
+    range: type === 'Sniper' ? 3 : type === 'Support' ? 2 : 1,
+  };
+}
+
+let passed = 0;
+let failed = 0;
+
+function check(label, actual, expected) {
+  if (actual === expected) {
+    console.log('PASS:', label);
+    passed++;
+  } else {
+    console.log('FAIL:', label, `(expected ${expected}, got ${actual})`);
+    failed++;
+  }
+}
+
+const players = { p1: { userId: 1 }, p2: { userId: 2 } };
+
+// 1. Trapped Assault
+const test1 = {
+  players,
+  units: [
+    unit('a1', 1, 'Assault', 2, 1, 100),
+    unit('b1', 2, 'Assault', 4, 0, 100),
+    unit('g1', 1, 'Assault', 2, 0, 0),
+    unit('g2', 1, 'Assault', 1, 1, 0),
+    unit('g3', 1, 'Assault', 3, 1, 0),
+    unit('g4', 1, 'Assault', 2, 2, 0),
+  ],
+};
+check('Test 1: Trapped Assault - p1 is dead', isDead(test1, 1), true);
+check('Test 1: Trapped Assault - p2 is not dead', isDead(test1, 2), false);
+
+// 2. Same as test 1 but b1 is a Sniper
+const test2 = {
+  players,
+  units: [
+    unit('a1', 1, 'Assault', 2, 1, 100),
+    unit('b1', 2, 'Sniper', 4, 0, 100),
+    unit('g1', 1, 'Assault', 2, 0, 0),
+    unit('g2', 1, 'Assault', 1, 1, 0),
+    unit('g3', 1, 'Assault', 3, 1, 0),
+    unit('g4', 1, 'Assault', 2, 2, 0),
+  ],
+};
+check('Test 2: Trapped Assault vs Sniper - p1 is not dead', isDead(test2, 1), false);
+
+// 3. Same as test 1 but (2,2) has no grave
+const test3 = {
+  players,
+  units: [
+    unit('a1', 1, 'Assault', 2, 1, 100),
+    unit('b1', 2, 'Assault', 4, 0, 100),
+    unit('g1', 1, 'Assault', 2, 0, 0),
+    unit('g2', 1, 'Assault', 1, 1, 0),
+    unit('g3', 1, 'Assault', 3, 1, 0),
+  ],
+};
+check('Test 3: Open cell (2,2) - p1 is not dead', isDead(test3, 1), false);
+
+// 4. Normal start
+const test4 = {
+  players,
+  units: [
+    unit('p1_1', 1, 'Assault', 0, 0, 100),
+    unit('p1_2', 1, 'Sniper', 2, 0, 60),
+    unit('p1_3', 1, 'Support', 4, 0, 80),
+    unit('p2_1', 2, 'Assault', 4, 4, 100),
+    unit('p2_2', 2, 'Sniper', 2, 4, 60),
+    unit('p2_3', 2, 'Support', 0, 4, 80),
+  ],
+};
+check('Test 4: Normal start - p1 is not dead', isDead(test4, 1), false);
+check('Test 4: Normal start - p2 is not dead', isDead(test4, 2), false);
+
+// 5. Both players trapped far apart
+const test5 = {
+  players,
+  units: [
+    unit('a1', 1, 'Assault', 0, 0, 100),
+    unit('ga1', 1, 'Assault', 1, 0, 0),
+    unit('ga2', 1, 'Assault', 0, 1, 0),
+    unit('b1', 2, 'Assault', 4, 4, 100),
+    unit('gb1', 2, 'Assault', 3, 4, 0),
+    unit('gb2', 2, 'Assault', 4, 3, 0),
+  ],
+};
+check('Test 5: Both players trapped far apart - p1 is dead', isDead(test5, 1), true);
+check('Test 5: Both players trapped far apart - p2 is dead', isDead(test5, 2), true);
+
+console.log(`Summary: ${passed} passed, ${failed} failed`);
+process.exit(failed > 0 ? 1 : 0);

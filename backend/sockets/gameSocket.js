@@ -323,10 +323,40 @@ function hasLegalAction(game, userId) {
   return false;
 }
 
+function enemyCanEverAttack(game, userId) {
+  // userId is the stuck player. Graves and this player's living units are walls (they never move).
+  const targets = game.units.filter(u => u.owner === userId && u.hp > 0);
+  const enemies = game.units.filter(u => u.owner !== userId && u.hp > 0);
+  const blocked = new Set(game.units.filter(u => u.hp <= 0 || u.owner === userId).map(u => u.x + ',' + u.y));
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  for (const e of enemies) {
+    const seen = new Set([e.x + ',' + e.y]);
+    const queue = [[e.x, e.y]];
+    while (queue.length > 0) {
+      const [cx, cy] = queue.shift();
+      if (targets.some(t => Math.abs(cx - t.x) + Math.abs(cy - t.y) <= e.range)) return true;
+      for (const [dx, dy] of dirs) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        const key = nx + ',' + ny;
+        if (nx < 0 || nx >= BOARD_SIZE || ny < 0 || ny >= BOARD_SIZE) continue;
+        if (blocked.has(key) || seen.has(key)) continue;
+        seen.add(key);
+        queue.push([nx, ny]);
+      }
+    }
+  }
+  return false;
+}
+
+function isDeadPosition(game, userId) {
+  return !hasLegalAction(game, userId) && !enemyCanEverAttack(game, userId);
+}
+
 function checkDrawReason(game, positionCount) {
   const p1 = game.players.p1.userId;
   const p2 = game.players.p2.userId;
-  if (!hasLegalAction(game, p1) && !hasLegalAction(game, p2)) return 'no_moves';
+  if (isDeadPosition(game, p1) || isDeadPosition(game, p2)) return 'no_moves';
   if (positionCount >= REPETITION_LIMIT) return 'repetition';
   if (game.idleTurns >= IDLE_TURN_LIMIT) return 'mutual_skip';
   if (game.turnsSinceDamage >= NO_DAMAGE_TURN_LIMIT) return 'no_damage';
@@ -413,3 +443,4 @@ async function endGameDraw(io, roomId, game, reason = 'stalemate') {
 }
 
 module.exports = initGameSockets;
+initGameSockets.isDeadPosition = isDeadPosition; // exported only for backend/test-draw-logic.js
