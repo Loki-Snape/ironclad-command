@@ -78,11 +78,11 @@ const test4 = {
   players,
   units: [
     unit('p1_1', 1, 'Assault', 0, 0, 100),
-    unit('p1_2', 1, 'Sniper', 2, 0, 60),
-    unit('p1_3', 1, 'Support', 4, 0, 80),
-    unit('p2_1', 2, 'Assault', 4, 4, 100),
-    unit('p2_2', 2, 'Sniper', 2, 4, 60),
-    unit('p2_3', 2, 'Support', 0, 4, 80),
+    unit('p1_2', 1, 'Sniper', 5, 0, 60),
+    unit('p1_3', 1, 'Support', 10, 0, 80),
+    unit('p2_1', 2, 'Assault', 10, 10, 100),
+    unit('p2_2', 2, 'Sniper', 5, 10, 60),
+    unit('p2_3', 2, 'Support', 0, 10, 80),
   ],
 };
 check('Test 4: Normal start - p1 is not dead', isDead(test4, 1), false);
@@ -95,9 +95,9 @@ const test5 = {
     unit('a1', 1, 'Assault', 0, 0, 100),
     unit('ga1', 1, 'Assault', 1, 0, 0),
     unit('ga2', 1, 'Assault', 0, 1, 0),
-    unit('b1', 2, 'Assault', 4, 4, 100),
-    unit('gb1', 2, 'Assault', 3, 4, 0),
-    unit('gb2', 2, 'Assault', 4, 3, 0),
+    unit('b1', 2, 'Assault', 10, 10, 100),
+    unit('gb1', 2, 'Assault', 9, 10, 0),
+    unit('gb2', 2, 'Assault', 10, 9, 0),
   ],
 };
 check('Test 5: Both players trapped far apart - p1 is dead', isDead(test5, 1), true);

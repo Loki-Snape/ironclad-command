@@ -13,8 +13,8 @@ const endingRooms = new Set();
 const GRACE_SECONDS = parseInt(process.env.DISCONNECT_GRACE_SECONDS, 10) || 45;
 
 // Draw rules (Phase 2)
-const BOARD_SIZE = 5; // will be replaced by GRID_SIZE in the 11x11 phase
-const NO_DAMAGE_TURN_LIMIT = 2 * BOARD_SIZE; // 10 on 5x5, 22 on 11x11
+const GRID_SIZE = 11;
+const NO_DAMAGE_TURN_LIMIT = 2 * GRID_SIZE; // 22 turns on 11x11. Re-tune after playtesting.
 const IDLE_TURN_LIMIT = 4;   // A skips, B skips, A skips, B skips
 const REPETITION_LIMIT = 5;  // same position, same player to move (5 so the mutual-skip rule fires first when players only press End Turn)
 const positionCounts = {};   // roomId -> { [positionKey]: count }. NEVER store this inside the game object.
@@ -23,8 +23,10 @@ const drawOfferStats = {};    // roomId -> { [userId]: { count: 0, blockedUntilO
 const DRAW_OFFER_TIMEOUT_MS = 30000;
 const MAX_DRAW_OFFERS = 3;
 const DRAW_OFFER_COOLDOWN_TURNS = 3;
-const P1_SPAWNS = [[0, 0], [2, 0], [4, 0]];
-const P2_SPAWNS = [[4, 4], [2, 4], [0, 4]];
+const LAST = GRID_SIZE - 1;
+const MID = Math.floor(GRID_SIZE / 2);
+const P1_SPAWNS = [[0, 0], [MID, 0], [LAST, 0]];
+const P2_SPAWNS = [[LAST, LAST], [MID, LAST], [0, LAST]];
 
 function initGameSockets(io) {
   io.on('connection', (socket) => {
@@ -105,7 +107,8 @@ function initGameSockets(io) {
           damageThisTurn: false,
           idleTurns: 0,
           turnsSinceDamage: 0,
-          noDamageLimit: NO_DAMAGE_TURN_LIMIT
+          noDamageLimit: NO_DAMAGE_TURN_LIMIT,
+          gridSize: GRID_SIZE
         };
         recordPosition(roomId, activeGames[roomId]);
         drawOfferStats[roomId] = {
@@ -132,7 +135,7 @@ function initGameSockets(io) {
     socket.on('MOVE_UNIT', ({ roomId, unitId, targetX, targetY }) => {
       const game = activeGames[roomId];
       if (!game || endingRooms.has(roomId) || game.turn !== socket.userId || game.actionPoints < 1) return;
-      if (targetX < 0 || targetX >= BOARD_SIZE || targetY < 0 || targetY >= BOARD_SIZE) return;
+      if (targetX < 0 || targetX >= GRID_SIZE || targetY < 0 || targetY >= GRID_SIZE) return;
       const unit = game.units.find(u => u.id === unitId && u.owner === socket.userId);
       if (!unit || unit.hp <= 0) return;
       const moveCost = getUnitConfig(unit.type).moveCost;
@@ -428,7 +431,7 @@ function hasLegalAction(game, userId) {
     for (const [dx, dy] of dirs) {
       const nx = u.x + dx;
       const ny = u.y + dy;
-      if (nx < 0 || nx >= BOARD_SIZE || ny < 0 || ny >= BOARD_SIZE) continue;
+      if (nx < 0 || nx >= GRID_SIZE || ny < 0 || ny >= GRID_SIZE) continue;
       if (!game.units.some(o => o.x === nx && o.y === ny)) return true; // any unit, alive or dead, blocks a cell
     }
     if (enemies.some(e => Math.abs(u.x - e.x) + Math.abs(u.y - e.y) <= u.range)) return true;
@@ -452,7 +455,7 @@ function enemyCanEverAttack(game, userId) {
         const nx = cx + dx;
         const ny = cy + dy;
         const key = nx + ',' + ny;
-        if (nx < 0 || nx >= BOARD_SIZE || ny < 0 || ny >= BOARD_SIZE) continue;
+        if (nx < 0 || nx >= GRID_SIZE || ny < 0 || ny >= GRID_SIZE) continue;
         if (blocked.has(key) || seen.has(key)) continue;
         seen.add(key);
         queue.push([nx, ny]);
