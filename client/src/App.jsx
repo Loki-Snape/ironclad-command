@@ -13,6 +13,7 @@ import AlmanacScreen from './components/AlmanacScreen';
 import FeedbackScreen from './components/FeedbackScreen';
 import BotLevelScreen from './components/BotLevelScreen';
 import CreatorScreen from './components/CreatorScreen';
+import ReplayScreen from './components/ReplayScreen';
 import { checkSession, logout } from './api/auth';
 import { socket } from './socket';
 
@@ -44,6 +45,7 @@ function App() {
   const [battleKey, setBattleKey] = useState(0);
   const userIdRef = useRef(null);
   const [watchRoomId, setWatchRoomId] = useState(null);
+  const [replayId, setReplayId] = useState(null);
   const [showHelp, setShowHelp] = useState(false);
   const [showAlmanac, setShowAlmanac] = useState(false);
   const [showCreator, setShowCreator] = useState(false);
@@ -398,11 +400,16 @@ function App() {
     return <FeedbackScreen onBack={() => setScreen('home')} />;
   }
 
+  if (screen === 'replay' && replayId !== null) {
+    return <ReplayScreen key={replayId} matchId={replayId} onBack={() => setScreen('profile')} />;
+  }
+
   if (screen === 'profile') {
     return (
       <ProfileScreen
         userId={user.id}
         onBack={() => setScreen('home')}
+        onWatch={(matchId) => { setReplayId(matchId); setScreen('replay'); }}
       />
     );
   }

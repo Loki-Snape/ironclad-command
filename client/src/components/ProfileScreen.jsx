@@ -21,7 +21,7 @@ const formatChange = (change) => {
   return change > 0 ? `+${change}` : `${change}`;
 };
 
-function MatchHistory({ userId }) {
+function MatchHistory({ userId, onWatch }) {
   const [matches, setMatches] = useState(null);
   const [error, setError] = useState(null);
 
@@ -63,6 +63,17 @@ function MatchHistory({ userId }) {
                 <span className="block text-sm font-semibold" style={{ color: style.color }}>{formatChange(match.eloChange)}</span>
                 <span className="block text-gray-400 text-xs">{match.eloAfter ?? '-'} ELO</span>
               </span>
+              <span className="w-14 shrink-0 text-right">
+                {match.hasReplay && (
+                  <button
+                    type="button"
+                    onClick={() => onWatch(match.id)}
+                    className="text-xs text-[#00D2FF] border border-cyan-500/30 rounded px-2 py-1 hover:border-[#00D2FF] transition"
+                  >
+                    Watch
+                  </button>
+                )}
+              </span>
             </li>
           );
         })}
@@ -78,7 +89,7 @@ function MatchHistory({ userId }) {
   );
 }
 
-function ProfileScreen({ userId, onBack }) {
+function ProfileScreen({ userId, onBack, onWatch }) {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -187,7 +198,7 @@ function ProfileScreen({ userId, onBack }) {
       <p className="text-gray-400 text-center mt-6">
         {wins} Wins — {losses} Losses — {draws ?? 0} Draws
       </p>
-      <MatchHistory userId={userId} />
+      <MatchHistory userId={userId} onWatch={onWatch} />
       <DeckBuilder />
       <div className="h-10" />
     </div>

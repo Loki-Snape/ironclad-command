@@ -96,3 +96,12 @@ export async function sendFeedback(type, message) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Could not send your message');
 }
+
+
+// Fetch a recorded match
+export async function getReplay(matchId) {
+  const res = await fetch(`${API_URL}/auth/replay/${matchId}`, { credentials: 'include' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Failed to load the replay');
+  return data.replay;
+}
