@@ -146,3 +146,10 @@ Skip, damage, repetition and no-move draws are checked when a turn ends.
   matches. Jai has only the lower limit and is kept above all other bots.
 - Play with Bots: Tuk-Tuk joins at once with a random deck. Nothing is saved
   and no rating changes.
+
+## 14. Spectating
+
+- Spectators watch only and cannot make moves or affect the match.
+- Players already in a match cannot spectate.
+- Practice matches and ending matches are not listed.
+- At most 20 live matches are listed, and one match can be watched at a time.

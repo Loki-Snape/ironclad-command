@@ -68,6 +68,9 @@ client.
 - Bot accounts on the ladder that join when no player is found. They are not labelled in game.
 - Play with Bots: unrated practice against Tuk-Tuk.
 - Signed socket authentication, and rate limits on logins, signups and game events.
+- Match history: past matches listed on the profile screen.
+- Spectator mode: WATCH LIVE lets a logged-in player watch an ongoing match without making moves.
+- Mobile layout: the battle screen adapts to phone screens.
 
 ---
 
@@ -192,6 +195,9 @@ Run from the project root, for example: node backend/test-units.js
 | Nothing                       | test-units, test-detonation, test-heal, test-protector, test-draw-logic, test-actions, test-bot-ai, test-bot-history, test-debug-guard |
 | Running server                | test-assault-move, test-move-log, test-rejoin, test-deck, test-deck-match, test-leaderboard, test-bot-match, test-practice, test-socket-auth, test-rate-limit |
 | Server with ENABLE_DEBUG_DRAW | test-detonate, test-heal-live, test-protector-live, test-absorb-choice-live |
+| Running server and database (backend/.env) | test-history |
+| Running server with ALLOW_TEST_SOCKETS=true | test-spectate |
+| Server with ENABLE_DEBUG_DRAW=true, ALLOW_TEST_SOCKETS=true, and 2 user ids | test-draw |
 
 test-bot-match also needs seeded bots. test-bot-balance needs only the database and seeded bots. test-practice also needs ENABLE_DEBUG_DRAW.
 
@@ -342,11 +348,9 @@ straight to Render, so the session cookie does not reach it.
 
 None of these are built yet.
 
-- Spectator mode.
-- Match history list on the profile page.
-- Better mobile layout.
-- In-game chat.
-- Match replays.
+- In-game live chat between players (and spectators)
+- New troop ideas: more mech types with new abilities
+- Match replays
 
 ---
 

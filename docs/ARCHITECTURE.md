@@ -57,6 +57,9 @@ Client to server:
 - FIND_MATCH, CANCEL_MATCH, PLAY_BOT, SUBMIT_GUESS
 - MOVE_UNIT, ATTACK_UNIT, USE_ABILITY, CHOOSE_ABSORB, END_TURN
 - RESIGN, OFFER_DRAW, RESPOND_DRAW, REJOIN_GAME
+- LIST_GAMES (`{}`): requests up to 20 live, non-practice matches.
+- SPECTATE_GAME (`{ roomId }`): joins a live match room to watch only.
+- STOP_SPECTATING (`{}`): leaves the currently spectated match room.
 
 Server to client:
 
@@ -67,6 +70,9 @@ Server to client:
   DRAW_OFFER_REJECTED
 - ABILITY_REJECTED, ABSORB_CHOICE_REQUIRED, ABSORB_CHOICE_RESOLVED,
   ABSORB_CHOICE_REJECTED
+- GAMES_LIST (`{ games }`): returns `{ roomId, p1: { username, elo }, p2: { username, elo }, turnNumber }` entries.
+- SPECTATE_STARTED (`{ roomId, gameState, log, playerInfo, pendingChoice }`): sends initial state and log to a spectator.
+- SPECTATE_FAILED (`{ reason }`): sent when spectating is rejected (`in_a_match` or `not_found`).
 
 ## REST API
 
@@ -80,6 +86,7 @@ All paths start with /api/auth.
 | GET    | /me              | Current user            |
 | GET    | /leaderboard     | Top 50 players          |
 | GET    | /profile/:userId | Stats for one player    |
+| GET    | /profile/:userId/history | Last 20 matches, no auth (returns `{ success, matches }` with `id`, `playedAt`, `opponent`, `result`, `eloChange`, `eloAfter`) |
 | GET    | /deck            | Saved or default deck   |
 | PUT    | /deck            | Save a deck             |
 
