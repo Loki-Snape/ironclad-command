@@ -1,11 +1,11 @@
 const API_URL = import.meta.env.VITE_API_URL;
 
-export async function signup(username, password) {
+export async function signup(username, email, password) {
   const res = await fetch(`${API_URL}/auth/signup`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
-    body: JSON.stringify({ username, password })
+    body: JSON.stringify({ username, email, password })
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Signup failed');

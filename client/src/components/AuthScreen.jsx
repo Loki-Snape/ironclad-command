@@ -4,6 +4,7 @@ import UnitIcon from './UnitIcon';
 
 export default function AuthScreen({ onAuthSuccess, onHowToPlay, onAlmanac, onCreator }) {
   const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isSignup, setIsSignup] = useState(false);
   const [error, setError] = useState('');
@@ -14,7 +15,7 @@ export default function AuthScreen({ onAuthSuccess, onHowToPlay, onAlmanac, onCr
     setError('');
     setLoading(true);
     try {
-      const user = isSignup ? await signup(username, password) : await login(username, password);
+      const user = isSignup ? await signup(username, email, password) : await login(username, password);
       onAuthSuccess(user);
     } catch (err) {
       setError(err.message);
@@ -45,7 +46,10 @@ export default function AuthScreen({ onAuthSuccess, onHowToPlay, onAlmanac, onCr
         <div className="w-full max-w-sm mx-auto bg-[#1A202C] border border-cyan-500/20 border-t-4 border-t-[#00D2FF] rounded-lg p-6 space-y-4">
           <h2 className="text-xl font-semibold text-white">{isSignup ? 'Create your account' : 'Log in'}</h2>
           <form className="space-y-3" onSubmit={handleSubmit}>
-            <input type="text" aria-label="Username" placeholder="Username" value={username} onChange={(e) => setUsername(e.target.value)} className={field} maxLength={50} required />
+            <input type="text" aria-label={isSignup ? 'Username' : 'Username or email'} placeholder={isSignup ? 'Username' : 'Username or email'} value={username} onChange={(e) => setUsername(e.target.value)} className={field} maxLength={isSignup ? 50 : 254} required />
+            {isSignup && (
+              <input type="email" aria-label="Email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} className={field} maxLength={254} required />
+            )}
             <input type="password" aria-label="Password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} className={field} required />
             {error && <div className="text-[#FF2E63] text-sm">{error}</div>}
             <button
@@ -56,7 +60,7 @@ export default function AuthScreen({ onAuthSuccess, onHowToPlay, onAlmanac, onCr
               {loading ? 'Loading...' : isSignup ? 'Sign Up' : 'Log In'}
             </button>
           </form>
-          <button type="button" className="w-full text-sm text-[#00D2FF] hover:underline" onClick={() => setIsSignup(!isSignup)}>
+          <button type="button" className="w-full text-sm text-[#00D2FF] hover:underline" onClick={() => { setIsSignup(!isSignup); setError(''); }}>
             {isSignup ? 'Already have an account? Log in' : "Don't have an account? Sign up"}
           </button>
           <div className="grid grid-cols-3 gap-2 border-t border-cyan-500/20 pt-4">
