@@ -153,6 +153,15 @@ function initGameSockets(io) {
       io.to(roomId).emit('STATE_UPDATED', game);
     });
 
+    // DEBUG ONLY: remove before final hardening commit
+    socket.on('DEBUG_FORCE_DRAW', ({ roomId }) => {
+      if (process.env.ENABLE_DEBUG_DRAW !== 'true') return;
+      const game = activeGames[roomId];
+      if (!game) return;
+      if (socket.userId !== game.players.p1.userId && socket.userId !== game.players.p2.userId) return;
+      endGameDraw(io, roomId, game, 'debug');
+    });
+
     socket.on('REJOIN_GAME', ({ userId }) => {
       if (userId === undefined || userId === null) return;
       const roomId = userRooms[userId];
@@ -290,6 +299,43 @@ async function endGame(io, roomId, game, winnerId, loserId, reason = 'normal') {
     delete userRooms[game.players.p2.userId];
   } catch (error) {
     console.error('Error ending game:', error);
+  } finally {
+    endingRooms.delete(roomId);
+  }
+}
+
+async function endGameDraw(io, roomId, game, reason = 'stalemate') {
+  if (endingRooms.has(roomId)) return;
+  endingRooms.add(roomId);
+  clearDisconnectTimers(roomId);
+  try {
+    const p1Result = await pool.query('SELECT elo_rating FROM users WHERE id = $1', [game.players.p1.userId]);
+    const p2Result = await pool.query('SELECT elo_rating FROM users WHERE id = $1', [game.players.p2.userId]);
+    const p1Elo = p1Result.rows[0].elo_rating;
+    const p2Elo = p2Result.rows[0].elo_rating;
+    const eloResult = calculateElo(p1Elo, p2Elo, 0.5);
+    await pool.query(
+      'UPDATE users SET elo_rating = $1, draws = draws + 1 WHERE id = $2',
+      [eloResult.newRatingA, game.players.p1.userId]
+    );
+    await pool.query(
+      'UPDATE users SET elo_rating = $1, draws = draws + 1 WHERE id = $2',
+      [eloResult.newRatingB, game.players.p2.userId]
+    );
+    await pool.query(
+      `INSERT INTO match_history (player1_id, player2_id, winner_id, p1_elo_before, p2_elo_before, p1_elo_change, p2_elo_change)
+       VALUES ($1, $2, NULL, $3, $4, $5, $6)`,
+      [game.players.p1.userId, game.players.p2.userId, p1Elo, p2Elo, eloResult.changeA, eloResult.changeB]
+    );
+    io.to(roomId).emit('GAME_DRAW', {
+      reason,
+      eloChanges: { p1: eloResult.changeA, p2: eloResult.changeB }
+    });
+    delete activeGames[roomId];
+    delete userRooms[game.players.p1.userId];
+    delete userRooms[game.players.p2.userId];
+  } catch (error) {
+    console.error('Error ending game as draw:', error);
   } finally {
     endingRooms.delete(roomId);
   }
