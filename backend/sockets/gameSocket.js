@@ -18,6 +18,8 @@ const NO_DAMAGE_TURN_LIMIT = 2 * GRID_SIZE; // 22 turns on 11x11. Re-tune after 
 const IDLE_TURN_LIMIT = 4;   // A skips, B skips, A skips, B skips
 const REPETITION_LIMIT = 5;  // same position, same player to move (5 so the mutual-skip rule fires first when players only press End Turn)
 const positionCounts = {};   // roomId -> { [positionKey]: count }. NEVER store this inside the game object.
+const gameLogs = {};         // roomId -> { turnNumber, nextId, entries }. NEVER store this inside the game object.
+const MAX_LOG_ENTRIES = 300;
 const pendingDrawOffers = {}; // roomId -> { from: userId, timer: Timeout }
 const drawOfferStats = {};    // roomId -> { [userId]: { count: 0, blockedUntilOwnTurns: 0 } }
 const DRAW_OFFER_TIMEOUT_MS = 30000;
@@ -111,6 +113,8 @@ function initGameSockets(io) {
           gridSize: GRID_SIZE
         };
         recordPosition(roomId, activeGames[roomId]);
+        gameLogs[roomId] = { turnNumber: 1, nextId: 1, entries: [] };
+        addLog(io, roomId, { type: 'turn', player: winnerId });
         drawOfferStats[roomId] = {
           [p1Id]: { count: 0, blockedUntilOwnTurns: 0 },
           [p2Id]: { count: 0, blockedUntilOwnTurns: 0 }
@@ -127,7 +131,7 @@ function initGameSockets(io) {
 
         setTimeout(() => {
           if (!activeGames[roomId]) return;
-          io.to(roomId).emit('GAME_STARTED', { roomId, gameState: activeGames[roomId] });
+          io.to(roomId).emit('GAME_STARTED', { roomId, gameState: activeGames[roomId], log: gameLogs[roomId] ? gameLogs[roomId].entries : [] });
         }, 3000);
       }
     });
@@ -142,12 +146,14 @@ function initGameSockets(io) {
       if (game.actionPoints < moveCost) return;
       const moveResult = isValidMove(unit, targetX, targetY, game.units, GRID_SIZE);
       if (!moveResult.ok) return;
+      const moveFrom = { x: unit.x, y: unit.y };
       unit.x = targetX;
       unit.y = targetY;
       unit.firstMoveAvailable = false;
       game.actionPoints -= moveCost;
       game.actionsThisTurn += 1;
       io.to(roomId).emit('STATE_UPDATED', game);
+      addLog(io, roomId, { type: 'move', owner: unit.owner, unitId: unit.id, unitType: unit.type, from: moveFrom, to: { x: targetX, y: targetY } });
     });
 
     socket.on('ATTACK_UNIT', ({ roomId, attackerId, targetId }) => {
@@ -162,12 +168,17 @@ function initGameSockets(io) {
       const profile = getAttackProfile(attacker);
       const dist = Math.abs(attacker.x - target.x) + Math.abs(attacker.y - target.y);
       if (dist > profile.range) return;
+      const hpBefore = target.hp;
       target.hp = Math.max(0, target.hp - profile.atk);
       if (typeof attacker.ammo === 'number' && attacker.ammo > 0) attacker.ammo -= 1;
       game.actionPoints -= attackCost;
       game.actionsThisTurn += 1;
       game.damageThisTurn = true;
       io.to(roomId).emit('STATE_UPDATED', game);
+      addLog(io, roomId, { type: 'attack', attackerId: attacker.id, attackerType: attacker.type, attackerOwner: attacker.owner, targetId: target.id, targetType: target.type, targetOwner: target.owner, damage: hpBefore - target.hp, hpBefore, hpAfter: target.hp });
+      if (target.hp <= 0) {
+        addLog(io, roomId, { type: 'destroyed', unitId: target.id, unitType: target.type, owner: target.owner });
+      }
       const p1Alive = game.units.some(u => u.owner === game.players.p1.userId && u.hp > 0);
       const p2Alive = game.units.some(u => u.owner === game.players.p2.userId && u.hp > 0);
       if (!p1Alive || !p2Alive) {
@@ -197,6 +208,8 @@ function initGameSockets(io) {
         endGameDraw(io, roomId, game, drawReason);
         return;
       }
+      if (gameLogs[roomId]) gameLogs[roomId].turnNumber += 1;
+      addLog(io, roomId, { type: 'turn', player: game.turn });
       io.to(roomId).emit('STATE_UPDATED', game);
     });
 
@@ -328,7 +341,8 @@ function initGameSockets(io) {
         roomId,
         gameState: game,
         opponentDisconnected,
-        pendingDrawOffer: pendingDrawOffers[roomId] ? { from: pendingDrawOffers[roomId].from } : null
+        pendingDrawOffer: pendingDrawOffers[roomId] ? { from: pendingDrawOffers[roomId].from } : null,
+        log: gameLogs[roomId] ? gameLogs[roomId].entries : []
       });
     });
 
@@ -366,6 +380,7 @@ function initGameSockets(io) {
         clearDisconnectTimers(roomId);
         clearDrawOffer(roomId);
         delete positionCounts[roomId];
+        delete gameLogs[roomId];
         delete drawOfferStats[roomId];
         delete activeGames[roomId];
         delete userRooms[userId];
@@ -390,6 +405,16 @@ function initGameSockets(io) {
       disconnectDeadlines[roomId][userId] = Date.now() + GRACE_SECONDS * 1000;
     });
   });
+}
+
+function addLog(io, roomId, entry) {
+  const log = gameLogs[roomId];
+  if (!log) return;
+  const full = { id: log.nextId, turn: log.turnNumber, ...entry };
+  log.nextId += 1;
+  log.entries.push(full);
+  if (log.entries.length > MAX_LOG_ENTRIES) log.entries.shift();
+  io.to(roomId).emit('LOG_ENTRY', { entry: full });
 }
 
 function clearDisconnectTimers(roomId) {
@@ -486,6 +511,7 @@ async function endGame(io, roomId, game, winnerId, loserId, reason = 'normal') {
   clearDisconnectTimers(roomId);
   clearDrawOffer(roomId);
   delete positionCounts[roomId];
+  delete gameLogs[roomId];
   delete drawOfferStats[roomId];
   try {
     const p1Result = await pool.query('SELECT elo_rating FROM users WHERE id = $1', [game.players.p1.userId]);
@@ -529,6 +555,7 @@ async function endGameDraw(io, roomId, game, reason = 'stalemate') {
   clearDisconnectTimers(roomId);
   clearDrawOffer(roomId);
   delete positionCounts[roomId];
+  delete gameLogs[roomId];
   delete drawOfferStats[roomId];
   try {
     const p1Result = await pool.query('SELECT elo_rating FROM users WHERE id = $1', [game.players.p1.userId]);
