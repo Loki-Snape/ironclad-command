@@ -76,3 +76,11 @@ export async function saveDeck(deck) {
   if (!res.ok) throw new Error(data.error || 'Failed to save deck');
   return data.deck;
 }
+
+// Fetch a player's recent matches
+export async function getMatchHistory(userId) {
+  const res = await fetch(`${API_URL}/auth/profile/${userId}/history`, { credentials: 'include' });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to load match history');
+  return data.matches;
+}
