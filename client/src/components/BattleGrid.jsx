@@ -6,6 +6,7 @@ import PlayerCard from './PlayerCard';
 import UnitDetailsPanel from './UnitDetailsPanel';
 import MoveHistory from './MoveHistory';
 import { UNIT_META, getUnitMeta, getEffectiveStats } from '../config/unitMeta';
+import AbsorbChoiceModal from './AbsorbChoiceModal';
 
 const CELL = 44; // cell size in pixels
 const ABILITY_REJECT_TEXT = {
@@ -391,6 +392,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
 
   return (
     <div className="p-4 bg-[#0B0E14] min-h-screen flex flex-col items-center">
+      <AbsorbChoiceModal roomId={gameData.roomId} currentUserId={currentUserId} initialChoice={gameData.pendingChoice} />
       {opponentGone && (
         <div className="w-full max-w-md mb-3 px-4 py-2 rounded border border-[#FFB800] bg-[#FFB800]/10 text-[#FFB800] text-sm text-center">
           Opponent disconnected. Auto-win in {opponentGone.secondsLeft}s

@@ -58,7 +58,7 @@ function App() {
     };
     const onRejoined = (payload) => {
       saveRoom(payload.roomId);
-      setGameData({ roomId: payload.roomId, gameState: payload.gameState, opponentDisconnected: payload.opponentDisconnected, pendingDrawOffer: payload.pendingDrawOffer, log: payload.log || [], playerInfo: payload.playerInfo || {} });
+      setGameData({ roomId: payload.roomId, gameState: payload.gameState, opponentDisconnected: payload.opponentDisconnected, pendingDrawOffer: payload.pendingDrawOffer, log: payload.log || [], playerInfo: payload.playerInfo || {}, pendingChoice: payload.pendingChoice });
       setBattleKey((k) => k + 1);
       setScreen('battle');
     };
