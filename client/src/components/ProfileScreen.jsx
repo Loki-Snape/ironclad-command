@@ -144,7 +144,7 @@ function ProfileScreen({ userId, onBack }) {
       <h1 className="text-4xl font-bold text-[#00D2FF] text-center mt-8 mb-6">PROFILE</h1>
       <h2 className="text-2xl font-semibold text-white text-center mb-8">{username}</h2>
 
-      <div className="max-w-2xl mx-auto grid grid-cols-2 gap-4">
+      <div className="max-w-2xl mx-auto px-2 grid grid-cols-2 gap-4">
         {/* Card 1: ELO Rating */}
         <div className="bg-[#1A202C] border border-cyan-500/20 rounded-lg p-4 text-center">
           <p className="text-gray-400 text-sm mb-1">ELO Rating</p>

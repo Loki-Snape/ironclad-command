@@ -354,7 +354,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
 
     return (
       <div
-        className="relative flex items-center justify-center w-9 h-9 rounded-full"
+        className="relative flex items-center justify-center w-[82%] aspect-square rounded-full"
         style={{ backgroundColor: ownerColor, opacity: isDead ? 0.3 : 1 }}
       >
         <UnitIcon type={unit.type} />
@@ -391,7 +391,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
   const selectedAbility = selectedInfo ? (getUnitMeta(selectedInfo.type).abilities || [])[0] : null;
 
   return (
-    <div className="p-4 bg-[#0B0E14] min-h-screen flex flex-col items-center">
+    <div className="p-2 sm:p-4 bg-[#0B0E14] min-h-screen flex flex-col items-center">
       <AbsorbChoiceModal roomId={gameData.roomId} currentUserId={currentUserId} initialChoice={gameData.pendingChoice} />
       {opponentGone && (
         <div className="w-full max-w-md mb-3 px-4 py-2 rounded border border-[#FFB800] bg-[#FFB800]/10 text-[#FFB800] text-sm text-center">
@@ -404,7 +404,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
         </div>
       )}
       {/* HUD */}
-      <div className="w-full max-w-4xl px-2 flex justify-between items-center mb-4 text-sm">
+      <div className="w-full max-w-4xl px-2 flex justify-between items-center mb-4 text-sm flex-wrap gap-2">
         {/* Left side: YOU ARE + Turn indicator */}
         <div className="flex items-center space-x-2">
           <div className="flex items-center space-x-1">
@@ -432,7 +432,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
       </div>
 
       <div className="w-full max-w-md mb-3 flex flex-col items-center gap-2">
-        <div className="flex gap-2 items-center">
+        <div className="flex flex-wrap justify-center gap-2 items-center">
           <button
             className={`bg-[#1A202C] border border-cyan-500/20 text-[#00D2FF] text-sm px-3 py-1.5 rounded ${drawOffer !== null ? 'opacity-40 cursor-not-allowed' : ''}`}
             disabled={drawOffer !== null}
@@ -530,10 +530,10 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
         </div>
 
         {/* CENTER: board and action bar */}
-        <div className="order-1 lg:order-2 w-full lg:w-auto min-w-0 lg:shrink-0 flex flex-col items-center">
+        <div className="order-1 lg:order-2 w-full lg:w-[var(--board-h)] min-w-0 lg:shrink-0 flex flex-col items-center">
       {/* Grid */}
-      <div className="w-full max-w-full overflow-x-auto pb-2">
-        <div className="grid w-max mx-auto" style={{ gridTemplateColumns: `repeat(${gridSize}, ${CELL}px)`, gap: '2px' }}>
+      <div className="w-full pb-2">
+        <div className="grid w-full mx-auto" style={{ gridTemplateColumns: `repeat(${gridSize}, minmax(0, 1fr))`, gap: '2px', maxWidth: boardHeight }}>
           {rows.map((y) =>
             cols.map((x) => {
               const unit = getUnitAt(x, y);
@@ -543,12 +543,11 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
               return (
                 <div
                   key={`${x}-${y}`}
-                  className={`flex items-center justify-center relative border border-cyan-500/20 bg-[#1A202C] cursor-pointer ${moveHighlight ? 'ring-2 ring-[#00FF66]' : ''} ${attackHighlight ? 'ring-2 ring-[#FFB800]' : ''} ${abilityHighlight ? (selectedAbility?.id === 'heal' ? 'ring-2 ring-[#00FF66] animate-pulse' : 'ring-2 ring-[#FF7A00] animate-pulse') : ''}`}
-                  style={{ width: CELL, height: CELL }}
+                  className={`aspect-square min-w-0 min-h-0 flex items-center justify-center relative border border-cyan-500/20 bg-[#1A202C] cursor-pointer ${moveHighlight ? 'ring-2 ring-[#00FF66]' : ''} ${attackHighlight ? 'ring-2 ring-[#FFB800]' : ''} ${abilityHighlight ? (selectedAbility?.id === 'heal' ? 'ring-2 ring-[#00FF66] animate-pulse' : 'ring-2 ring-[#FF7A00] animate-pulse') : ''}`}
                   onClick={() => handleCellClick(x, y)}
                 >
                   {/* optional coordinates */}
-                  <span className="absolute top-0 left-0.5 text-[8px] leading-none text-gray-600 opacity-40 pointer-events-none">
+                  <span className="hidden sm:block absolute top-0 left-0.5 text-[8px] leading-none text-gray-600 opacity-40 pointer-events-none">
                     {x},{y}
                   </span>
                   {unit && renderUnit(unit)}

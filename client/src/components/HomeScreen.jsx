@@ -12,7 +12,7 @@ function HomeScreen({ user, onFindMatch, onPlayBots, onViewLeaderboard, onViewPr
       </button>
 
       {/* Title */}
-      <h1 className="text-5xl font-bold text-[#00D2FF] mb-4">IRONCLAD COMMAND</h1>
+      <h1 className="text-4xl sm:text-5xl font-bold text-[#00D2FF] mb-4">IRONCLAD COMMAND</h1>
       <p className="text-xl text-[#FF2E63] mb-8">Tactical 3v3 Mech Squad Warfare</p>
 
       {/* User Card */}
