@@ -21,7 +21,7 @@ cookie is first-party. Sessions are stored in Postgres.
 - backend/server.js: Express, sessions, CORS and Socket.io setup.
 - backend/sockets/gameSocket.js: matchmaking, toss, turns, draws, disconnects.
 - backend/config/units.js: unit stats and pure rule functions.
-- backend/routes/auth.js: accounts, leaderboard, profile and deck API.
+- backend/routes/auth.js: accounts, leaderboard, profile, deck and feedback API.
 - backend/utils/elo.js: rating calculation.
 - backend/engine/actions.js: game actions shared by sockets and bots.
 - backend/engine/botAI.js, botProfiles.js: how bots choose moves.
@@ -30,6 +30,9 @@ cookie is first-party. Sessions are stored in Postgres.
 - client/src/App.jsx: screen state machine (no router).
 - client/src/components: screens and battle UI.
 - client/src/config/unitMeta.js: client copy of unit data, updated by hand.
+- client/src/config/almanac.js: Almanac page data, checked against units.js
+  by backend/test-almanac.js.
+- client/src/config/creator.js: About the Creator text and links.
 
 ## Match lifecycle
 
@@ -89,6 +92,8 @@ All paths start with /api/auth.
 | GET    | /profile/:userId/history | Last 20 matches, no auth (returns `{ success, matches }` with `id`, `playedAt`, `opponent`, `result`, `eloChange`, `eloAfter`) |
 | GET    | /deck            | Saved or default deck   |
 | PUT    | /deck            | Save a deck             |
+| GET    | /socket-token    | Signed token for the game socket |
+| POST   | /feedback        | Send a bug report or feedback |
 
 ## Database
 
@@ -96,6 +101,7 @@ All paths start with /api/auth.
 - match_history: both players, winner (empty for a draw), ELO before and change.
 - user_decks: one row per user with three unit slots.
 - session: login sessions, created automatically.
+- feedback: user, type (bug or feedback), message (up to 2000 characters).
 
 ## Design decisions
 
@@ -108,7 +114,6 @@ All paths start with /api/auth.
 
 ## Known limitations
 
-- Socket events are not yet checked against the login session.
 - Client move highlights copy the server rules by hand.
 - A database error while a match is ending can leave that match stuck.
 
@@ -118,6 +123,6 @@ All paths start with /api/auth.
   60 seconds, from GET /api/auth/socket-token. The server overwrites any userId
   sent in an event with the one in the token.
 - Rate limits, kept in memory and cleared on restart: 10 failed logins per
-  username per 5 minutes, 30 signups per 10 minutes in total, and 30 socket
-  events per connection per 5 seconds.
+  username per 5 minutes, 30 signups per 10 minutes in total, 5 feedback messages per user per hour,
+  and 30 socket events per connection per 5 seconds.
 - Debug events are in backend/sockets/debugEvents.js and are off in production.

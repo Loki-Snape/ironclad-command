@@ -71,6 +71,9 @@ client.
 - Match history: past matches listed on the profile screen.
 - Spectator mode: WATCH LIVE lets a logged-in player watch an ongoing match without making moves.
 - Mobile layout: the battle screen adapts to phone screens.
+- How to Play and unit Almanac pages, readable without an account.
+- Bug report and feedback form for logged-in players.
+- About the Creator page.
 
 ---
 
@@ -183,6 +186,7 @@ client/.env
 | match_history | players, winner (empty for a draw), ELO changes |
 | user_decks    | one saved 3-unit deck per user                  |
 | session       | login sessions, created by the server           |
+| feedback      | bug reports and feedback from logged-in users   |
 
 ---
 
@@ -192,8 +196,8 @@ Run from the project root, for example: node backend/test-units.js
 
 | Needs                         | Scripts (in backend/)                      |
 |-------------------------------|--------------------------------------------|
-| Nothing                       | test-units, test-detonation, test-heal, test-protector, test-draw-logic, test-actions, test-bot-ai, test-bot-history, test-debug-guard |
-| Running server                | test-assault-move, test-move-log, test-rejoin, test-deck, test-deck-match, test-leaderboard, test-bot-match, test-practice, test-socket-auth, test-rate-limit |
+| Nothing                       | test-units, test-detonation, test-heal, test-protector, test-draw-logic, test-actions, test-bot-ai, test-bot-history, test-debug-guard, test-almanac |
+| Running server                | test-assault-move, test-move-log, test-rejoin, test-deck, test-deck-match, test-leaderboard, test-bot-match, test-practice, test-socket-auth, test-rate-limit, test-feedback |
 | Server with ENABLE_DEBUG_DRAW | test-detonate, test-heal-live, test-protector-live, test-absorb-choice-live |
 | Running server and database (backend/.env) | test-history |
 | Running server with ALLOW_TEST_SOCKETS=true | test-spectate |
