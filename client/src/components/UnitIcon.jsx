@@ -16,6 +16,14 @@ export default function UnitIcon({ type, className = 'w-4 h-4 text-white' }) {
         <line x1="5" y1="12" x2="19" y2="12" />
       </>
     ),
+    SuicideBomber: (
+      <>
+        <circle cx="11" cy="14" r="7" />
+        <line x1="16" y1="9" x2="19" y2="6" />
+        <line x1="20" y1="3" x2="20" y2="7" />
+        <line x1="18" y1="5" x2="22" y2="5" />
+      </>
+    ),
   };
 
   return (

@@ -29,6 +29,18 @@ export default function MoveHistory({ log = [], players }) {
     if (e.type === 'destroyed') {
       return { text: `${sideOf(e.owner)} ${label(e.unitType)} destroyed`, color: '#FFB800' };
     }
+    if (e.type === 'detonate') {
+      return {
+        text: `${sideOf(e.owner)} ${label(e.unitType)} detonated at (${e.to.x},${e.to.y})`,
+        color: colorOf(e.owner),
+      };
+    }
+    if (e.type === 'blast_hit') {
+      return {
+        text: `${sideOf(e.owner)} ${label(e.unitType)} hit by the blast for ${e.damage} (${e.hpBefore} to ${e.hpAfter})`,
+        color: '#FF7A00',
+      };
+    }
     if (e.type === 'turn') {
       return { text: `Turn ${e.turn}: ${sideOf(e.player)}'s turn`, color: '#9CA3AF' };
     }

@@ -19,6 +19,7 @@ const DRAW_REASON_TEXT = {
   repetition: 'The same position repeated too many times.',
   no_moves: 'A player is trapped with no possible moves, and no enemy can ever reach them.',
   agreement: 'Both players agreed to a draw.',
+  mutual_destruction: 'Both squads were wiped out by the same blast.',
   debug: 'Draw triggered by a debug command.',
 };
 

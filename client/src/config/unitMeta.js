@@ -1,9 +1,10 @@
-// abilities mirrors backend/config/units.js. Each ability is { id, label }. All empty for now.
+// abilities mirrors backend/config/units.js. Each ability is { id, label }.
 export const UNIT_META = {
   Assault: { label: 'Assault', role: 'Tank / front line', abilities: [] },
   // outOfAmmo numbers and maxAmmo MUST match backend/config/units.js (Sniper emptyAmmo and ammo).
   Sniper: { label: 'Sniper', role: 'Long-range, fragile', maxAmmo: 6, outOfAmmo: { range: 1, atk: 10 }, abilities: [] },
   Support: { label: 'Support', role: 'Balanced mid-range', abilities: [] },
+  SuicideBomber: { label: 'Suicide Bomber', role: 'Fragile, explosive', abilities: [{ id: 'detonate', label: 'Detonate' }] },
 };
 
 export function getUnitMeta(type) {
