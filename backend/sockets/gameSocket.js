@@ -20,6 +20,7 @@ const REPETITION_LIMIT = 5;  // same position, same player to move (5 so the mut
 const positionCounts = {};   // roomId -> { [positionKey]: count }. NEVER store this inside the game object.
 const gameLogs = {};         // roomId -> { turnNumber, nextId, entries }. NEVER store this inside the game object.
 const MAX_LOG_ENTRIES = 300;
+const playerInfos = {};      // roomId -> { [userId]: { elo, rank } }, a snapshot taken when the match is paired. NEVER store this inside the game object.
 const pendingDrawOffers = {}; // roomId -> { from: userId, timer: Timeout }
 const drawOfferStats = {};    // roomId -> { [userId]: { count: 0, blockedUntilOwnTurns: 0 } }
 const DRAW_OFFER_TIMEOUT_MS = 30000;
@@ -65,6 +66,7 @@ function initGameSockets(io) {
         };
 
         pendingTosses[roomId] = { players: { p1, p2 }, guesses: {}, gameSetup };
+        loadPlayerInfo(roomId, [p1.userId, p2.userId]);
 
         io.to(roomId).emit('TOSS_START', {
           roomId,
@@ -131,7 +133,7 @@ function initGameSockets(io) {
 
         setTimeout(() => {
           if (!activeGames[roomId]) return;
-          io.to(roomId).emit('GAME_STARTED', { roomId, gameState: activeGames[roomId], log: gameLogs[roomId] ? gameLogs[roomId].entries : [] });
+          io.to(roomId).emit('GAME_STARTED', { roomId, gameState: activeGames[roomId], log: gameLogs[roomId] ? gameLogs[roomId].entries : [], playerInfo: playerInfos[roomId] || {} });
         }, 3000);
       }
     });
@@ -342,7 +344,8 @@ function initGameSockets(io) {
         gameState: game,
         opponentDisconnected,
         pendingDrawOffer: pendingDrawOffers[roomId] ? { from: pendingDrawOffers[roomId].from } : null,
-        log: gameLogs[roomId] ? gameLogs[roomId].entries : []
+        log: gameLogs[roomId] ? gameLogs[roomId].entries : [],
+        playerInfo: playerInfos[roomId] || {}
       });
     });
 
@@ -361,6 +364,7 @@ function initGameSockets(io) {
       if (toss) {
         io.to(roomId).emit('MATCH_CANCELLED', { reason: 'opponent_left_toss' });
         delete pendingTosses[roomId];
+        delete playerInfos[roomId];
         delete userRooms[toss.players.p1.userId];
         delete userRooms[toss.players.p2.userId];
         console.log('Toss cancelled (disconnect) for room:', roomId);
@@ -381,6 +385,7 @@ function initGameSockets(io) {
         clearDrawOffer(roomId);
         delete positionCounts[roomId];
         delete gameLogs[roomId];
+        delete playerInfos[roomId];
         delete drawOfferStats[roomId];
         delete activeGames[roomId];
         delete userRooms[userId];
@@ -405,6 +410,24 @@ function initGameSockets(io) {
       disconnectDeadlines[roomId][userId] = Date.now() + GRACE_SECONDS * 1000;
     });
   });
+}
+
+async function loadPlayerInfo(roomId, userIds) {
+  try {
+    const info = {};
+    for (const id of userIds) {
+      const result = await pool.query(
+        'SELECT elo_rating, (SELECT COUNT(*) + 1 FROM users u2 WHERE u2.elo_rating > users.elo_rating) AS rank FROM users WHERE id = $1',
+        [id]
+      );
+      if (result.rowCount > 0) {
+        info[id] = { elo: result.rows[0].elo_rating, rank: parseInt(result.rows[0].rank, 10) };
+      }
+    }
+    if (pendingTosses[roomId] || activeGames[roomId]) playerInfos[roomId] = info;
+  } catch (error) {
+    console.error('loadPlayerInfo error:', error);
+  }
 }
 
 function addLog(io, roomId, entry) {
@@ -512,6 +535,7 @@ async function endGame(io, roomId, game, winnerId, loserId, reason = 'normal') {
   clearDrawOffer(roomId);
   delete positionCounts[roomId];
   delete gameLogs[roomId];
+  delete playerInfos[roomId];
   delete drawOfferStats[roomId];
   try {
     const p1Result = await pool.query('SELECT elo_rating FROM users WHERE id = $1', [game.players.p1.userId]);
@@ -556,6 +580,7 @@ async function endGameDraw(io, roomId, game, reason = 'stalemate') {
   clearDrawOffer(roomId);
   delete positionCounts[roomId];
   delete gameLogs[roomId];
+  delete playerInfos[roomId];
   delete drawOfferStats[roomId];
   try {
     const p1Result = await pool.query('SELECT elo_rating FROM users WHERE id = $1', [game.players.p1.userId]);

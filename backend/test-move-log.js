@@ -65,6 +65,10 @@ function check(label, ok) {
   check('5. REJOINED carries the full log of 3 entries',
     Array.isArray(rj.log) && rj.log.length === 3 && rj.log[0].type === 'turn' && rj.log[1].type === 'move' && rj.log[2].type === 'turn');
 
+  check('6. GAME_STARTED and REJOINED carry a playerInfo object',
+    typeof startData.playerInfo === 'object' && startData.playerInfo !== null &&
+    typeof rj.playerInfo === 'object' && rj.playerInfo !== null);
+
   console.log('Summary: ' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed > 0 ? 1 : 0);
 })();
