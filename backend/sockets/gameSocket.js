@@ -2,6 +2,9 @@ const { calculateElo } = require('../utils/elo');
 const pool = require('../config/db');
 const { createUnit, DEFAULT_SQUAD, validateDeck, getAbility, getThreatRange, hasHealTarget, planBlastAbsorption } = require('../config/units');
 const { applyMove, applyAttack, applyHeal, applyEndTurn, applyDetonate, finishDetonation } = require('../engine/actions');
+const { chooseAction, chooseAbsorb } = require('../engine/botAI');
+const { profileFor } = require('../engine/botProfiles');
+const { findPair, botDelayMs } = require('../engine/matchmaking');
 
 let matchmakingQueue = [];
 const pendingTosses = {};
@@ -28,6 +31,8 @@ const DRAW_OFFER_TIMEOUT_MS = 30000;
 const MAX_DRAW_OFFERS = 3;
 const DRAW_OFFER_COOLDOWN_TURNS = 3;
 const pendingChoices = {};    // roomId -> a detonation waiting for the defender to pick. NEVER store this inside the game object.
+const botRooms = {};   // roomId -> { userId, username } of the bot. Never sent to clients.
+const botTimers = {};  // roomId -> Timeout for the bot's next step
 const ABSORB_CHOICE_SECONDS = parseInt(process.env.ABSORB_CHOICE_SECONDS, 10) || 20;
 const LOCKED_WHILE_CHOOSING = new Set(['MOVE_UNIT', 'ATTACK_UNIT', 'END_TURN', 'USE_ABILITY', 'OFFER_DRAW', 'RESPOND_DRAW', 'DEBUG_SET_UNITS']);
 const LAST = GRID_SIZE - 1;
@@ -36,6 +41,7 @@ const P1_SPAWNS = [[0, 0], [MID, 0], [LAST, 0]];
 const P2_SPAWNS = [[LAST, LAST], [MID, LAST], [0, LAST]];
 
 function initGameSockets(io) {
+  setInterval(() => matchTick(io), 500);
   io.on('connection', (socket) => {
     console.log('Socket connected:', socket.id);
 
@@ -55,97 +61,21 @@ function initGameSockets(io) {
         return stillConnected && p.userId !== userId;
       });
 
-      matchmakingQueue.push({ socketId: socket.id, userId, username });
-
-      if (matchmakingQueue.length >= 2) {
-        const p1 = matchmakingQueue.shift();
-        const p2 = matchmakingQueue.shift();
-        const roomId = `room_${p1.userId}_${p2.userId}_${Date.now()}`;
-        userRooms[p1.userId] = roomId; userRooms[p2.userId] = roomId;
-
-        const ioP1 = io.sockets.sockets.get(p1.socketId);
-        const ioP2 = io.sockets.sockets.get(p2.socketId);
-        if (ioP1) ioP1.join(roomId);
-        if (ioP2) ioP2.join(roomId);
-
-        pendingTosses[roomId] = { players: { p1, p2 }, guesses: {}, decks: Promise.all([loadDeck(p1.userId), loadDeck(p2.userId)]) };
-        loadPlayerInfo(roomId, [p1.userId, p2.userId]);
-
-        io.to(roomId).emit('TOSS_START', {
-          roomId,
-          players: {
-            p1: { userId: p1.userId, username: p1.username },
-            p2: { userId: p2.userId, username: p2.username }
-          }
-        });
-        console.log('Toss started for room:', roomId);
-      }
+      const now = Date.now();
+      const entry = { socketId: socket.id, userId, username, elo: null, since: now, botAt: now + botDelayMs() };
+      matchmakingQueue.push(entry);
+      loadElo(userId).then((elo) => {
+        entry.elo = elo;
+        tryMatch(io);
+      });
     });
 
     socket.on('CANCEL_MATCH', () => {
       matchmakingQueue = matchmakingQueue.filter(p => p.socketId !== socket.id);
     });
 
-    socket.on('SUBMIT_GUESS', async ({ roomId, guess }) => {
-      const toss = pendingTosses[roomId];
-      if (!toss || toss.resolving) return;
-      const clampedGuess = Math.max(1, Math.min(100, parseInt(guess, 10) || 1));
-      toss.guesses[socket.userId] = clampedGuess;
-
-      const p1Id = toss.players.p1.userId;
-      const p2Id = toss.players.p2.userId;
-
-      if (toss.guesses[p1Id] !== undefined && toss.guesses[p2Id] !== undefined) {
-        const target = Math.floor(Math.random() * 100) + 1;
-        const p1Diff = Math.abs(toss.guesses[p1Id] - target);
-        const p2Diff = Math.abs(toss.guesses[p2Id] - target);
-
-        let winnerId;
-        if (p1Diff < p2Diff) winnerId = p1Id;
-        else if (p2Diff < p1Diff) winnerId = p2Id;
-        else winnerId = Math.random() < 0.5 ? p1Id : p2Id;
-
-        toss.resolving = true;
-        const [p1Deck, p2Deck] = await toss.decks;
-        if (pendingTosses[roomId] !== toss) return; // cancelled while the decks were loading
-
-        activeGames[roomId] = {
-          players: toss.players,
-          turn: winnerId,
-          actionPoints: 3,
-          units: [
-            ...buildSquad(p1Deck, 'p1', p1Id, P1_SPAWNS),
-            ...buildSquad(p2Deck, 'p2', p2Id, P2_SPAWNS)
-          ],
-          actionsThisTurn: 0,
-          damageThisTurn: false,
-          idleTurns: 0,
-          turnsSinceDamage: 0,
-          noDamageLimit: NO_DAMAGE_TURN_LIMIT,
-          gridSize: GRID_SIZE
-        };
-        recordPosition(roomId, activeGames[roomId]);
-        gameLogs[roomId] = { turnNumber: 1, nextId: 1, entries: [] };
-        addLog(io, roomId, { type: 'turn', player: winnerId });
-        drawOfferStats[roomId] = {
-          [p1Id]: { count: 0, blockedUntilOwnTurns: 0 },
-          [p2Id]: { count: 0, blockedUntilOwnTurns: 0 }
-        };
-
-        io.to(roomId).emit('TOSS_RESULT', {
-          target,
-          p1Guess: toss.guesses[p1Id],
-          p2Guess: toss.guesses[p2Id],
-          winnerId
-        });
-
-        delete pendingTosses[roomId];
-
-        setTimeout(() => {
-          if (!activeGames[roomId]) return;
-          io.to(roomId).emit('GAME_STARTED', { roomId, gameState: activeGames[roomId], log: gameLogs[roomId] ? gameLogs[roomId].entries : [], playerInfo: playerInfos[roomId] || {} });
-        }, 3000);
-      }
+    socket.on('SUBMIT_GUESS', ({ roomId, guess }) => {
+      submitGuess(io, roomId, socket.userId, guess);
     });
 
     socket.on('MOVE_UNIT', ({ roomId, unitId, targetX, targetY }) => {
@@ -165,21 +95,7 @@ function initGameSockets(io) {
     socket.on('END_TURN', ({ roomId }) => {
       const game = activeGames[roomId];
       if (!game || endingRooms.has(roomId)) return;
-      if (!applyEndTurn(game, socket.userId)) return;
-      const endedTurnStats = drawOfferStats[roomId]?.[socket.userId];
-      if (endedTurnStats && endedTurnStats.blockedUntilOwnTurns > 0) {
-        endedTurnStats.blockedUntilOwnTurns -= 1;
-      }
-      const positionCount = recordPosition(roomId, game);
-      const drawReason = checkDrawReason(game, positionCount);
-      if (drawReason) {
-        console.log('Draw (' + drawReason + ') in room', roomId);
-        endGameDraw(io, roomId, game, drawReason);
-        return;
-      }
-      if (gameLogs[roomId]) gameLogs[roomId].turnNumber += 1;
-      addLog(io, roomId, { type: 'turn', player: game.turn });
-      io.to(roomId).emit('STATE_UPDATED', game);
+      finishTurn(io, roomId, game, socket.userId);
     });
 
     socket.on('RESIGN', ({ roomId }) => {
@@ -229,6 +145,7 @@ function initGameSockets(io) {
       }, DRAW_OFFER_TIMEOUT_MS);
       pendingDrawOffers[roomId] = { from: senderId, timer };
       io.to(roomId).emit('DRAW_OFFERED', { from: senderId });
+      botDeclineDraw(io, roomId, senderId);
     });
 
     socket.on('RESPOND_DRAW', ({ roomId, accept }) => {
@@ -411,6 +328,7 @@ function initGameSockets(io) {
         delete userRooms[toss.players.p1.userId];
         delete userRooms[toss.players.p2.userId];
         console.log('Toss cancelled (disconnect) for room:', roomId);
+        clearBot(roomId);
         return;
       }
 
@@ -548,6 +466,7 @@ function requestAbsorbChoice(io, roomId, game, unit, result, plan, cost) {
     deadline: Date.now() + ABSORB_CHOICE_SECONDS * 1000
   };
   io.to(roomId).emit('ABSORB_CHOICE_REQUIRED', choicePayload(roomId));
+  botAnswerChoice(io, roomId, protector.owner);
 }
 
 function finishAbsorbChoice(io, roomId, plan, auto) {
@@ -559,6 +478,210 @@ function finishAbsorbChoice(io, roomId, plan, auto) {
   publishAction(io, roomId, game, finishDetonation(game, bomber, pending.result, plan, pending.cost));
 }
 
+async function loadElo(userId) {
+  try {
+    const result = await pool.query('SELECT elo_rating FROM users WHERE id = $1', [userId]);
+    if (result.rowCount > 0) return result.rows[0].elo_rating;
+  } catch (error) {
+    console.error('loadElo error:', error.message);
+  }
+  return 1200;
+}
+
+function startToss(io, a, b) {
+  const p1 = { userId: a.userId, username: a.username };
+  const p2 = { userId: b.userId, username: b.username };
+  const roomId = `room_${p1.userId}_${p2.userId}_${Date.now()}`;
+  userRooms[p1.userId] = roomId;
+  userRooms[p2.userId] = roomId;
+  for (const entry of [a, b]) {
+    const joined = io.sockets.sockets.get(entry.socketId);
+    if (joined) joined.join(roomId);
+  }
+  pendingTosses[roomId] = { players: { p1, p2 }, guesses: {}, decks: Promise.all([loadDeck(p1.userId), loadDeck(p2.userId)]) };
+  loadPlayerInfo(roomId, [p1.userId, p2.userId]);
+  io.to(roomId).emit('TOSS_START', { roomId, players: { p1, p2 } });
+  console.log('Toss started for room:', roomId);
+  return roomId;
+}
+
+function tryMatch(io) {
+  let pair = findPair(matchmakingQueue, Date.now());
+  while (pair) {
+    const [a, b] = pair;
+    matchmakingQueue = matchmakingQueue.filter(p => p !== a && p !== b);
+    startToss(io, a, b);
+    pair = findPair(matchmakingQueue, Date.now());
+  }
+}
+
+function matchTick(io) {
+  tryMatch(io);
+  const now = Date.now();
+  for (const entry of matchmakingQueue) {
+    if (entry.elo !== null && !entry.joining && now >= entry.botAt) joinBot(io, entry);
+  }
+}
+
+// Pairs a waiting player with one of the three free bots closest to their rating.
+async function joinBot(io, entry) {
+  entry.joining = true;
+  try {
+    const busy = Object.keys(userRooms).map(Number).filter(Number.isInteger);
+    const result = await pool.query(
+      'SELECT id, username FROM users WHERE is_bot AND NOT (id = ANY($1::int[])) ORDER BY ABS(elo_rating - $2) LIMIT 3',
+      [busy, entry.elo]
+    );
+    if (!matchmakingQueue.includes(entry)) return;
+    const free = result.rows.filter((row) => !userRooms[row.id]);
+    if (free.length === 0) return;
+    const bot = free[Math.floor(Math.random() * free.length)];
+    matchmakingQueue = matchmakingQueue.filter(p => p !== entry);
+    const roomId = startToss(io, entry, { userId: bot.id, username: bot.username });
+    botRooms[roomId] = { userId: bot.id, username: bot.username };
+    botTimers[roomId] = setTimeout(() => {
+      submitGuess(io, roomId, bot.id, 1 + Math.floor(Math.random() * 100));
+    }, 1500 + Math.random() * 2500);
+  } catch (error) {
+    console.error('joinBot error:', error.message);
+  } finally {
+    entry.joining = false;
+    entry.botAt = Date.now() + 5000;
+  }
+}
+
+async function submitGuess(io, roomId, userId, guess) {
+  const toss = pendingTosses[roomId];
+  if (!toss || toss.resolving) return;
+  toss.guesses[userId] = Math.max(1, Math.min(100, parseInt(guess, 10) || 1));
+  const p1Id = toss.players.p1.userId;
+  const p2Id = toss.players.p2.userId;
+  if (toss.guesses[p1Id] === undefined || toss.guesses[p2Id] === undefined) return;
+
+  const target = Math.floor(Math.random() * 100) + 1;
+  const p1Diff = Math.abs(toss.guesses[p1Id] - target);
+  const p2Diff = Math.abs(toss.guesses[p2Id] - target);
+  let winnerId;
+  if (p1Diff < p2Diff) winnerId = p1Id;
+  else if (p2Diff < p1Diff) winnerId = p2Id;
+  else winnerId = Math.random() < 0.5 ? p1Id : p2Id;
+
+  toss.resolving = true;
+  const [p1Deck, p2Deck] = await toss.decks;
+  if (pendingTosses[roomId] !== toss) return; // cancelled while the decks were loading
+
+  activeGames[roomId] = {
+    players: toss.players,
+    turn: winnerId,
+    actionPoints: 3,
+    units: [
+      ...buildSquad(p1Deck, 'p1', p1Id, P1_SPAWNS),
+      ...buildSquad(p2Deck, 'p2', p2Id, P2_SPAWNS)
+    ],
+    actionsThisTurn: 0,
+    damageThisTurn: false,
+    idleTurns: 0,
+    turnsSinceDamage: 0,
+    noDamageLimit: NO_DAMAGE_TURN_LIMIT,
+    gridSize: GRID_SIZE
+  };
+  recordPosition(roomId, activeGames[roomId]);
+  gameLogs[roomId] = { turnNumber: 1, nextId: 1, entries: [] };
+  addLog(io, roomId, { type: 'turn', player: winnerId });
+  drawOfferStats[roomId] = {
+    [p1Id]: { count: 0, blockedUntilOwnTurns: 0 },
+    [p2Id]: { count: 0, blockedUntilOwnTurns: 0 }
+  };
+  io.to(roomId).emit('TOSS_RESULT', { target, p1Guess: toss.guesses[p1Id], p2Guess: toss.guesses[p2Id], winnerId });
+  delete pendingTosses[roomId];
+
+  setTimeout(() => {
+    if (!activeGames[roomId]) return;
+    io.to(roomId).emit('GAME_STARTED', { roomId, gameState: activeGames[roomId], log: gameLogs[roomId] ? gameLogs[roomId].entries : [], playerInfo: playerInfos[roomId] || {} });
+    scheduleBot(io, roomId);
+  }, 3000);
+}
+
+function finishTurn(io, roomId, game, userId) {
+  if (!applyEndTurn(game, userId)) return;
+  const stats = drawOfferStats[roomId]?.[userId];
+  if (stats && stats.blockedUntilOwnTurns > 0) stats.blockedUntilOwnTurns -= 1;
+  const positionCount = recordPosition(roomId, game);
+  const drawReason = checkDrawReason(game, positionCount);
+  if (drawReason) {
+    console.log('Draw (' + drawReason + ') in room', roomId);
+    endGameDraw(io, roomId, game, drawReason);
+    return;
+  }
+  if (gameLogs[roomId]) gameLogs[roomId].turnNumber += 1;
+  addLog(io, roomId, { type: 'turn', player: game.turn });
+  io.to(roomId).emit('STATE_UPDATED', game);
+  scheduleBot(io, roomId);
+}
+
+function scheduleBot(io, roomId) {
+  if (!botRooms[roomId]) return;
+  clearTimeout(botTimers[roomId]);
+  botTimers[roomId] = setTimeout(() => botStep(io, roomId), 700 + Math.random() * 900);
+}
+
+// One action for the bot, if it is its turn.
+function botStep(io, roomId) {
+  const game = activeGames[roomId];
+  const bot = botRooms[roomId];
+  if (!game || !bot || endingRooms.has(roomId) || pendingChoices[roomId] || game.turn !== bot.userId) return;
+  try {
+    const action = chooseAction(game, bot.userId, profileFor(bot.username));
+    let result = null;
+    if (action.kind === 'move') result = applyMove(game, bot.userId, action.args);
+    else if (action.kind === 'attack') result = applyAttack(game, bot.userId, action.args);
+    else if (action.kind === 'heal') result = applyHeal(game, bot.userId, action.args);
+    else if (action.kind === 'detonate') result = applyDetonate(game, bot.userId, action.args);
+    if (!result || result.error) {
+      finishTurn(io, roomId, game, bot.userId);
+    } else if (result.needsChoice) {
+      const { unit, result: blast, plan, cost } = result.needsChoice;
+      requestAbsorbChoice(io, roomId, game, unit, blast, plan, cost);
+    } else {
+      publishAction(io, roomId, game, result);
+    }
+  } catch (error) {
+    console.error('botStep error:', error);
+    finishTurn(io, roomId, game, bot.userId);
+  }
+}
+
+// The bot is defending against a blast and picks which units its Protector saves.
+function botAnswerChoice(io, roomId, defenderId) {
+  if (!botRooms[roomId] || botRooms[roomId].userId !== defenderId) return;
+  setTimeout(() => {
+    const pending = pendingChoices[roomId];
+    const game = activeGames[roomId];
+    if (!pending || !game || endingRooms.has(roomId)) return;
+    const bomber = game.units.find((u) => u.id === pending.bomberId);
+    const picked = chooseAbsorb(game.units, pending.options, pending.count);
+    finishAbsorbChoice(io, roomId, planBlastAbsorption(game.units, bomber, pending.result.hits, picked), false);
+  }, 1500 + Math.random() * 2000);
+}
+
+function botDeclineDraw(io, roomId, senderId) {
+  if (!botRooms[roomId]) return;
+  setTimeout(() => {
+    const offer = pendingDrawOffers[roomId];
+    if (!offer || offer.from !== senderId) return;
+    clearDrawOffer(roomId);
+    const stats = drawOfferStats[roomId]?.[senderId];
+    if (stats) stats.blockedUntilOwnTurns = DRAW_OFFER_COOLDOWN_TURNS;
+    io.to(roomId).emit('DRAW_DECLINED');
+  }, 2000 + Math.random() * 3000);
+}
+
+function clearBot(roomId) {
+  clearTimeout(botTimers[roomId]);
+  delete botTimers[roomId];
+  delete botRooms[roomId];
+}
+
 function publishAction(io, roomId, game, result) {
   io.to(roomId).emit('STATE_UPDATED', game);
   for (const entry of result.logs) addLog(io, roomId, entry);
@@ -567,6 +690,7 @@ function publishAction(io, roomId, game, result) {
     console.log('Draw (' + result.draw + ') in room', roomId);
     endGameDraw(io, roomId, game, result.draw);
   }
+  scheduleBot(io, roomId);
 }
 
 function addLog(io, roomId, entry) {
@@ -580,6 +704,7 @@ function addLog(io, roomId, entry) {
 }
 
 function clearDisconnectTimers(roomId) {
+  clearBot(roomId);
   const t = disconnectTimers[roomId];
   if (t) {
     Object.values(t).forEach(clearTimeout);
