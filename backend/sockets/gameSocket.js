@@ -123,23 +123,24 @@ function initGameSockets(io) {
 
     socket.on('MOVE_UNIT', ({ roomId, unitId, targetX, targetY }) => {
       const game = activeGames[roomId];
-      if (!game || game.turn !== socket.userId || game.actionPoints < 1) return;
-      if (targetX < 0 || targetX > 4 || targetY < 0 || targetY > 4) return;
+      if (!game || endingRooms.has(roomId) || game.turn !== socket.userId || game.actionPoints < 1) return;
+      if (targetX < 0 || targetX >= BOARD_SIZE || targetY < 0 || targetY >= BOARD_SIZE) return;
       const unit = game.units.find(u => u.id === unitId && u.owner === socket.userId);
       if (!unit || unit.hp <= 0) return;
       const dist = Math.abs(unit.x - targetX) + Math.abs(unit.y - targetY);
-      const occupied = game.units.some(u => u.x === targetX && u.y === targetY && u.hp > 0);
+      const occupied = game.units.some(u => u.x === targetX && u.y === targetY);
       if (dist === 1 && !occupied) {
         unit.x = targetX;
         unit.y = targetY;
         game.actionPoints -= 1;
+        game.actionsThisTurn += 1;
         io.to(roomId).emit('STATE_UPDATED', game);
       }
     });
 
     socket.on('ATTACK_UNIT', ({ roomId, attackerId, targetId }) => {
       const game = activeGames[roomId];
-      if (!game || game.turn !== socket.userId || game.actionPoints < 2) return;
+      if (!game || endingRooms.has(roomId) || game.turn !== socket.userId || game.actionPoints < 2) return;
       const attacker = game.units.find(u => u.id === attackerId && u.owner === socket.userId);
       const target = game.units.find(u => u.id === targetId);
       if (!attacker || !target || attacker.hp <= 0 || target.hp <= 0) return;
@@ -148,6 +149,8 @@ function initGameSockets(io) {
       if (dist > attacker.range) return;
       target.hp = Math.max(0, target.hp - attacker.atk);
       game.actionPoints -= 2;
+      game.actionsThisTurn += 1;
+      game.damageThisTurn = true;
       io.to(roomId).emit('STATE_UPDATED', game);
       const p1Alive = game.units.some(u => u.owner === game.players.p1.userId && u.hp > 0);
       const p2Alive = game.units.some(u => u.owner === game.players.p2.userId && u.hp > 0);
@@ -160,9 +163,20 @@ function initGameSockets(io) {
 
     socket.on('END_TURN', ({ roomId }) => {
       const game = activeGames[roomId];
-      if (!game || game.turn !== socket.userId) return;
+      if (!game || endingRooms.has(roomId) || game.turn !== socket.userId) return;
+      game.idleTurns = game.actionsThisTurn === 0 ? game.idleTurns + 1 : 0;
+      game.turnsSinceDamage = game.damageThisTurn ? 0 : game.turnsSinceDamage + 1;
+      game.actionsThisTurn = 0;
+      game.damageThisTurn = false;
       game.turn = game.turn === game.players.p1.userId ? game.players.p2.userId : game.players.p1.userId;
       game.actionPoints = 3;
+      const positionCount = recordPosition(roomId, game);
+      const drawReason = checkDrawReason(game, positionCount);
+      if (drawReason) {
+        console.log('Draw (' + drawReason + ') in room', roomId);
+        endGameDraw(io, roomId, game, drawReason);
+        return;
+      }
       io.to(roomId).emit('STATE_UPDATED', game);
     });
 
@@ -246,6 +260,7 @@ function initGameSockets(io) {
       // Both players gone -> cancel, no ELO change
       if (disconnectTimers[roomId][otherId]) {
         clearDisconnectTimers(roomId);
+        delete positionCounts[roomId];
         delete activeGames[roomId];
         delete userRooms[userId];
         delete userRooms[otherId];
@@ -322,6 +337,7 @@ async function endGame(io, roomId, game, winnerId, loserId, reason = 'normal') {
   if (endingRooms.has(roomId)) return;
   endingRooms.add(roomId);
   clearDisconnectTimers(roomId);
+  delete positionCounts[roomId];
   try {
     const p1Result = await pool.query('SELECT elo_rating FROM users WHERE id = $1', [game.players.p1.userId]);
     const p2Result = await pool.query('SELECT elo_rating FROM users WHERE id = $1', [game.players.p2.userId]);
@@ -362,6 +378,7 @@ async function endGameDraw(io, roomId, game, reason = 'stalemate') {
   if (endingRooms.has(roomId)) return;
   endingRooms.add(roomId);
   clearDisconnectTimers(roomId);
+  delete positionCounts[roomId];
   try {
     const p1Result = await pool.query('SELECT elo_rating FROM users WHERE id = $1', [game.players.p1.userId]);
     const p2Result = await pool.query('SELECT elo_rating FROM users WHERE id = $1', [game.players.p2.userId]);
