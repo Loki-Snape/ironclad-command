@@ -18,6 +18,16 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
   );
   const [opponentBack, setOpponentBack] = useState(false);
   const backTimerRef = useRef(null);
+  const [drawOffer, setDrawOffer] = useState(gameData.pendingDrawOffer || null);
+  const [confirmingResign, setConfirmingResign] = useState(false);
+  const [drawNotice, setDrawNotice] = useState(null);  // short string or null
+  const noticeTimerRef = useRef(null);
+
+  const showDrawNotice = (text) => {
+    setDrawNotice(text);
+    clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = setTimeout(() => setDrawNotice(null), 4000);
+  };
 
   // ---------------------------------------------------------------------
   // Socket listeners
@@ -100,6 +110,41 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
     }, 1000);
     return () => clearInterval(id);
   }, [opponentIsGone]);
+
+  useEffect(() => {
+    const onDrawOffered = ({ from }) => {
+      setDrawOffer({ from });
+    };
+    const onDrawOfferExpired = () => {
+      setDrawOffer(null);
+      showDrawNotice('Draw offer expired.');
+    };
+    const onDrawDeclined = () => {
+      setDrawOffer(null);
+      showDrawNotice('Draw declined.');
+    };
+    const onDrawOfferCancelled = () => {
+      setDrawOffer(null);
+      showDrawNotice('Draw offer cancelled.');
+    };
+    const onDrawOfferRejected = ({ reason }) => {
+      if (reason === 'limit') showDrawNotice('You have used all 3 draw offers for this match.');
+      if (reason === 'cooldown') showDrawNotice('Wait a few more of your turns before offering a draw again.');
+    };
+    socket.on('DRAW_OFFERED', onDrawOffered);
+    socket.on('DRAW_OFFER_EXPIRED', onDrawOfferExpired);
+    socket.on('DRAW_DECLINED', onDrawDeclined);
+    socket.on('DRAW_OFFER_CANCELLED', onDrawOfferCancelled);
+    socket.on('DRAW_OFFER_REJECTED', onDrawOfferRejected);
+    return () => {
+      socket.off('DRAW_OFFERED', onDrawOffered);
+      socket.off('DRAW_OFFER_EXPIRED', onDrawOfferExpired);
+      socket.off('DRAW_DECLINED', onDrawDeclined);
+      socket.off('DRAW_OFFER_CANCELLED', onDrawOfferCancelled);
+      socket.off('DRAW_OFFER_REJECTED', onDrawOfferRejected);
+      clearTimeout(noticeTimerRef.current);
+    };
+  }, []);
 
   // ---------------------------------------------------------------------
   // Helper functions
@@ -268,6 +313,73 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
         >
           END TURN
         </button>
+      </div>
+
+      <div className="w-full max-w-md mb-3 flex flex-col items-center gap-2">
+        <div className="flex gap-2 items-center">
+          <button
+            className={`bg-[#1A202C] border border-cyan-500/20 text-[#00D2FF] text-sm px-3 py-1.5 rounded ${drawOffer !== null ? 'opacity-40 cursor-not-allowed' : ''}`}
+            disabled={drawOffer !== null}
+            onClick={() => socket.emit('OFFER_DRAW', { roomId: gameData.roomId })}
+          >
+            OFFER DRAW
+          </button>
+          {!confirmingResign ? (
+            <button
+              className="bg-[#1A202C] border border-cyan-500/20 text-[#FF2E63] text-sm px-3 py-1.5 rounded"
+              onClick={() => setConfirmingResign(true)}
+            >
+              RESIGN
+            </button>
+          ) : (
+            <>
+              <span className="text-sm text-gray-300">Resign and lose the match?</span>
+              <button
+                className="bg-[#FF2E63] text-[#0B0E14] font-semibold px-3 py-1.5 rounded text-sm"
+                onClick={() => {
+                  socket.emit('RESIGN', { roomId: gameData.roomId });
+                  setConfirmingResign(false);
+                }}
+              >
+                YES, RESIGN
+              </button>
+              <button
+                className="bg-[#1A202C] border border-cyan-500/20 text-[#00D2FF] text-sm px-3 py-1.5 rounded"
+                onClick={() => setConfirmingResign(false)}
+              >
+                CANCEL
+              </button>
+            </>
+          )}
+        </div>
+        {drawOffer && drawOffer.from === currentUserId && (
+          <p className="text-[#FFB800] text-sm">Draw offer sent. Waiting for opponent...</p>
+        )}
+        {drawOffer && drawOffer.from !== currentUserId && (
+          <div className="border border-[#FFB800] bg-[#FFB800]/10 text-[#FFB800] text-sm rounded px-4 py-2 w-full text-center">
+            <p className="mb-2">Your opponent offers a draw.</p>
+            <div className="flex justify-center gap-2">
+              <button
+                className="bg-[#00FF66] text-[#0B0E14] font-semibold px-3 py-1 rounded"
+                onClick={() => socket.emit('RESPOND_DRAW', { roomId: gameData.roomId, accept: true })}
+              >
+                ACCEPT
+              </button>
+              <button
+                className="bg-[#FF2E63] text-[#0B0E14] font-semibold px-3 py-1 rounded"
+                onClick={() => {
+                  socket.emit('RESPOND_DRAW', { roomId: gameData.roomId, accept: false });
+                  setDrawOffer(null);
+                }}
+              >
+                DECLINE
+              </button>
+            </div>
+          </div>
+        )}
+        {drawNotice && (
+          <p className="text-gray-300 text-sm">{drawNotice}</p>
+        )}
       </div>
 
       {/* Grid */}
