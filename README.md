@@ -223,13 +223,33 @@ VITE_API_URL=http://localhost:5000/api
 
 ## Deployment
 
-| Layer | Platform |
-|---|---|
-| Database | Neon.tech (serverless PostgreSQL) |
-| Backend (Express + Socket.io) | Render |
-| Frontend (React/Vite) | Vercel |
+**Live demo:** https://ironclad-command.vercel.app
 
-In production, `client/.env` points `VITE_SOCKET_URL` and `VITE_API_URL` at the deployed Render backend URL, and the backend's CORS configuration is updated to allow the deployed Vercel frontend origin.
+| Layer | Platform | URL |
+|---|---|---|
+| Database | Neon.tech (serverless PostgreSQL) | n/a |
+| Backend (Express + Socket.io) | Render (free tier) | https://ironclad-command.onrender.com |
+| Frontend (React/Vite) | Vercel | https://ironclad-command.vercel.app |
+
+> **Cold-start note:** the backend runs on Render's free tier, which spins down after inactivity. The first request after a quiet period can take 30-60 seconds. If login seems slow the first time, just wait a moment.
+
+**How requests flow in production**
+- The frontend calls the API at the relative path `/api`. A rewrite rule in `client/vercel.json` forwards `/api/*` to the Render backend, so the browser sees API calls as same-origin and the session cookie is first-party (this keeps login working even in incognito and browsers that block third-party cookies).
+- Socket.io connects directly to the Render backend (`VITE_SOCKET_URL`), since WebSockets are not proxied through the rewrite.
+- The backend trusts Render's proxy (`trust proxy`) so secure cookies work behind HTTPS termination.
+
+**Production environment variables**
+
+| Where | Variable | Value |
+|---|---|---|
+| Render | `DATABASE_URL` | Neon direct connection string |
+| Render | `SESSION_SECRET`, `JWT_SECRET` | long random strings |
+| Render | `NODE_ENV` | `production` |
+| Render | `FRONTEND_URL` | `https://ironclad-command.vercel.app` (no trailing slash) |
+| Vercel | `VITE_API_URL` | `/api` |
+| Vercel | `VITE_SOCKET_URL` | `https://ironclad-command.onrender.com` |
+
+Vite variables are baked in at build time, so Vercel must be redeployed after changing them.
 
 ---
 
@@ -286,6 +306,15 @@ Pages taller than the viewport (e.g., the leaderboard) revealed the browser's de
 
 **Incomplete toss feature implementation**
 An early attempt to add the pre-match toss feature resulted in mismatched event names between frontend and backend (`SUBMIT_GUESS` vs `SUBMIT_TOSS`), a completely different Rock-Paper-Scissors-style mechanic being built instead of the intended number-guessing toss, and a JSX syntax error from a stray character. Fixed by discarding the incorrect implementation and rebuilding all four affected files from an exact, verified specification, confirming each file's contents individually before integration testing.
+
+**Cross-site session cookies in production**
+With the frontend on Vercel and the API on Render, the session cookie was a third-party cookie, which browsers increasingly block (especially in incognito). Fixed by proxying `/api/*` through a Vercel rewrite so the cookie is first-party, enabling `trust proxy` on the backend, and setting the cookie to `secure` in production with `httpOnly` and `sameSite: lax`.
+
+**CORS origin mismatch from a trailing slash**
+A `FRONTEND_URL` ending in `/` never matches the browser's `Origin` header, which silently breaks every credentialed request. The backend now normalizes the value by stripping trailing slashes before using it for CORS and Socket.io.
+
+**App stuck on "Loading..." when the backend is unreachable**
+The initial session check had no error handling, so a failed request (for example during a Render cold start) left the app on the loading screen forever. Added `.catch` and `.finally` so the app always falls through to the login screen.
 
 ---
 
