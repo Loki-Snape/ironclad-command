@@ -64,6 +64,9 @@ client.
 - Disconnect grace period with rejoin on refresh.
 - Move history and unit details during the match.
 - ELO ratings, leaderboard and player profiles.
+- Matchmaking by rating, with a search timer and expected wait.
+- Bot accounts on the ladder that join when no player is found. They are not labelled in game.
+- Play with Bots: unrated practice against Tuk-Tuk.
 
 ---
 
@@ -81,7 +84,7 @@ client.
 
 1. Sign up or log in.
 2. Optional: open **My Profile** and save a deck.
-3. Click **Find Match** and guess a number from 1 to 100.
+3. Click **Find Match** and guess a number from 1 to 100. Or click **Play with Bots** to practise.
 4. On your turn, click one of your mechs, then a highlighted tile or enemy.
    Use the **Ability** button for the Bomber and Doctor.
 5. Destroy all enemy mechs to win.
@@ -93,6 +96,7 @@ client.
     ironclad-command/
       backend/
         config/        db.js, units.js (unit data and rules)
+        engine/        game actions, bot AI, matchmaking, rating balance
         routes/        auth.js (REST API)
         sockets/       gameSocket.js (matches)
         utils/         elo.js
@@ -121,6 +125,8 @@ free Neon project.
 
 Run backend/schema.sql in your database SQL editor. Then start the server from
 inside the backend folder, so that .env is loaded:
+
+Optional: add the ladder bots once with node backend/seed-bots.js (remove them with --remove).
 
     cd backend
     npm install
@@ -166,7 +172,7 @@ client/.env
 
 | Table         | Contents                                        |
 |---------------|-------------------------------------------------|
-| users         | account, password hash, ELO, wins, losses, draws |
+| users         | account, password hash, ELO, wins, losses, draws, bot flag and bot home rating |
 | match_history | players, winner (empty for a draw), ELO changes |
 | user_decks    | one saved 3-unit deck per user                  |
 | session       | login sessions, created by the server           |
@@ -179,9 +185,11 @@ Run from the project root, for example: node backend/test-units.js
 
 | Needs                         | Scripts (in backend/)                      |
 |-------------------------------|--------------------------------------------|
-| Nothing                       | test-units, test-detonation, test-heal, test-protector, test-draw-logic |
-| Running server                | test-assault-move, test-move-log, test-rejoin, test-deck, test-deck-match |
+| Nothing                       | test-units, test-detonation, test-heal, test-protector, test-draw-logic, test-actions, test-bot-ai, test-bot-history |
+| Running server                | test-assault-move, test-move-log, test-rejoin, test-deck, test-deck-match, test-leaderboard, test-bot-match, test-practice |
 | Server with ENABLE_DEBUG_DRAW | test-detonate, test-heal-live, test-protector-live, test-absorb-choice-live |
+
+test-bot-match also needs seeded bots. test-bot-balance needs only the database and seeded bots. test-practice also needs ENABLE_DEBUG_DRAW.
 
 The last group takes two throwaway user ids as arguments. test-detonate ends a
 match and changes their stats.
@@ -248,6 +256,7 @@ This project was built incrementally, commit by commit, following a deliberately
 20. Suicide Bomber, Doctor, Protector and new Sniper and Assault rules
 21. Deck builder with saved decks
 22. Game rules, almanac and architecture documents
+23. ELO matchmaking, ladder bots, practice mode and bot rating balance
 
 At each stage, changes were verified with real output (server logs, curl responses, or live two-browser-window tests) before moving forward, rather than trusting that generated code worked without proof.
 
@@ -322,8 +331,6 @@ Starting it from inside backend/ fixed it.
 
 None of these are built yet.
 
-- Matchmaking by ELO range.
-- Bot opponents at several ELO levels when no player is waiting.
 - Hardening: authenticated sockets and rate limiting.
 - Spectator mode.
 - Match history list on the profile page.

@@ -5,7 +5,9 @@ every action, so the rules below are enforced for both sides.
 
 ## 1. Match flow
 
-1. Press Find Match. Players are paired in the order they join the queue.
+1. Press Find Match. Players are paired by rating: the allowed gap starts at 200
+   and grows by 40 every second. After 20-25 seconds a free bot with a close
+   rating may join instead.
 2. Toss: each player guesses a number from 1 to 100. The server picks a random
    target. The closest guess goes first. A tie is decided randomly.
 3. Both guesses and the target are shown, then the battle starts.
@@ -133,3 +135,14 @@ Skip, damage, repetition and no-move draws are checked when a turn ends.
   draw and 0 for a loss.
 - A draw ends your win streak.
 - Ratings are saved after every finished match (win, loss or draw).
+
+## 12. Bots and practice
+
+- Ladder bots are accounts controlled by the server. Matches against them are
+  rated and saved like any other match.
+- A bot never offers a draw or resigns. It accepts a draw if it is well behind
+  in health, or if there has been no damage for 12 turns and it is not ahead.
+- Each bot is kept within 75 points of its home rating by recorded bot-vs-bot
+  matches. Jai has only the lower limit and is kept above all other bots.
+- Play with Bots: Tuk-Tuk joins at once with a random deck. Nothing is saved
+  and no rating changes.

@@ -23,13 +23,18 @@ cookie is first-party. Sessions are stored in Postgres.
 - backend/config/units.js: unit stats and pure rule functions.
 - backend/routes/auth.js: accounts, leaderboard, profile and deck API.
 - backend/utils/elo.js: rating calculation.
+- backend/engine/actions.js: game actions shared by sockets and bots.
+- backend/engine/botAI.js, botProfiles.js: how bots choose moves.
+- backend/engine/matchmaking.js: rating window and bot join delay.
+- backend/engine/botBalance.js: keeps bot ratings in range.
 - client/src/App.jsx: screen state machine (no router).
 - client/src/components: screens and battle UI.
 - client/src/config/unitMeta.js: client copy of unit data, updated by hand.
 
 ## Match lifecycle
 
-1. FIND_MATCH puts a player in the queue. Two players form a room.
+1. FIND_MATCH puts a player in the queue, which pairs close ratings or adds a
+   bot. PLAY_BOT starts a practice match at once.
 2. TOSS_START is sent. Both decks and player ratings are loaded.
 3. Both send SUBMIT_GUESS. The server sends TOSS_RESULT, then GAME_STARTED
    after 3 seconds.
@@ -49,7 +54,7 @@ because that object is sent to clients. A server restart loses live matches.
 
 Client to server:
 
-- FIND_MATCH, CANCEL_MATCH, SUBMIT_GUESS
+- FIND_MATCH, CANCEL_MATCH, PLAY_BOT, SUBMIT_GUESS
 - MOVE_UNIT, ATTACK_UNIT, USE_ABILITY, CHOOSE_ABSORB, END_TURN
 - RESIGN, OFFER_DRAW, RESPOND_DRAW, REJOIN_GAME
 
@@ -80,7 +85,7 @@ All paths start with /api/auth.
 
 ## Database
 
-- users: name, password hash, ELO, wins, losses, draws.
+- users: name, password hash, ELO, wins, losses, draws, is_bot, bot_home_elo.
 - match_history: both players, winner (empty for a draw), ELO before and change.
 - user_decks: one row per user with three unit slots.
 - session: login sessions, created automatically.
