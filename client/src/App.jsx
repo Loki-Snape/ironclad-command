@@ -27,6 +27,7 @@ function App() {
   const [user, setUser] = useState(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [screen, setScreen] = useState('home');
+  const [practice, setPractice] = useState(false);  // true while playing with bots
   const [tossData, setTossData] = useState(null);
   const [gameData, setGameData] = useState(null);
   const [gameResult, setGameResult] = useState(null);
@@ -58,6 +59,7 @@ function App() {
     };
     const onRejoined = (payload) => {
       saveRoom(payload.roomId);
+      setPractice(!!payload.gameState.practice);
       setGameData({ roomId: payload.roomId, gameState: payload.gameState, opponentDisconnected: payload.opponentDisconnected, pendingDrawOffer: payload.pendingDrawOffer, log: payload.log || [], playerInfo: payload.playerInfo || {}, pendingChoice: payload.pendingChoice });
       setBattleKey((k) => k + 1);
       setScreen('battle');
@@ -309,6 +311,7 @@ function App() {
     return (
       <MatchmakingScreen
         user={user}
+        practice={practice}
         onTossStart={(data) => { setTossData(data); setScreen('toss'); }}
         onCancel={handleCancelSearch}
       />
@@ -336,7 +339,8 @@ function App() {
   return (
     <HomeScreen
       user={user}
-      onFindMatch={() => setScreen('matchmaking')}
+      onFindMatch={() => { setPractice(false); setScreen('matchmaking'); }}
+      onPlayBots={() => { setPractice(true); setScreen('matchmaking'); }}
       onViewLeaderboard={() => setScreen('leaderboard')}
       onViewProfile={() => setScreen('profile')}
       onLogout={handleLogout}

@@ -1,6 +1,6 @@
 const { calculateElo } = require('../utils/elo');
 const pool = require('../config/db');
-const { createUnit, DEFAULT_SQUAD, validateDeck, getAbility, getThreatRange, hasHealTarget, planBlastAbsorption } = require('../config/units');
+const { UNIT_TYPES, createUnit, DEFAULT_SQUAD, validateDeck, getAbility, getThreatRange, hasHealTarget, planBlastAbsorption } = require('../config/units');
 const { applyMove, applyAttack, applyHeal, applyEndTurn, applyDetonate, finishDetonation } = require('../engine/actions');
 const { chooseAction, chooseAbsorb, wantsDraw } = require('../engine/botAI');
 const { profileFor } = require('../engine/botProfiles');
@@ -33,6 +33,8 @@ const DRAW_OFFER_COOLDOWN_TURNS = 3;
 const pendingChoices = {};    // roomId -> a detonation waiting for the defender to pick. NEVER store this inside the game object.
 const botRooms = {};   // roomId -> { userId, username } of the bot. Never sent to clients.
 const botTimers = {};  // roomId -> Timeout for the bot's next step
+
+let practiceBotId = 0;  // Tuk-Tuk gets a new negative id for every practice match, so matches never clash
 const ABSORB_CHOICE_SECONDS = parseInt(process.env.ABSORB_CHOICE_SECONDS, 10) || 20;
 const LOCKED_WHILE_CHOOSING = new Set(['MOVE_UNIT', 'ATTACK_UNIT', 'END_TURN', 'USE_ABILITY', 'OFFER_DRAW', 'RESPOND_DRAW', 'DEBUG_SET_UNITS']);
 const LAST = GRID_SIZE - 1;
@@ -68,6 +70,16 @@ function initGameSockets(io) {
         entry.elo = elo;
         tryMatch(io);
       });
+    });
+
+    // Practice against Tuk-Tuk: starts at once and is never saved to the database.
+    socket.on('PLAY_BOT', ({ userId, username }) => {
+      if (userRooms[userId]) return;
+      socket.userId = userId;
+      socket.username = username;
+      userSockets[userId] = socket.id;
+      matchmakingQueue = matchmakingQueue.filter(p => p.userId !== userId);
+      startPractice(io, { socketId: socket.id, userId, username });
     });
 
     socket.on('CANCEL_MATCH', () => {
@@ -550,6 +562,30 @@ async function joinBot(io, entry) {
   }
 }
 
+function randomDeck() {
+  return Object.keys(UNIT_TYPES).sort(() => Math.random() - 0.5).slice(0, DEFAULT_SQUAD.length);
+}
+
+function startPractice(io, human) {
+  practiceBotId -= 1;
+  const bot = { userId: practiceBotId, username: 'Tuk-Tuk' };
+  const roomId = startToss(io, human, bot);
+  pendingTosses[roomId].practice = true;
+  pendingTosses[roomId].decks = Promise.all([loadDeck(human.userId), randomDeck()]);
+  botRooms[roomId] = bot;
+  botTimers[roomId] = setTimeout(() => {
+    submitGuess(io, roomId, bot.userId, 1 + Math.floor(Math.random() * 100));
+  }, 500);
+}
+
+// A practice match ends without touching ELO, stats or match history.
+function closePractice(roomId, game) {
+  delete activeGames[roomId];
+  delete userRooms[game.players.p1.userId];
+  delete userRooms[game.players.p2.userId];
+  endingRooms.delete(roomId);
+}
+
 async function submitGuess(io, roomId, userId, guess) {
   const toss = pendingTosses[roomId];
   if (!toss || toss.resolving) return;
@@ -583,7 +619,8 @@ async function submitGuess(io, roomId, userId, guess) {
     idleTurns: 0,
     turnsSinceDamage: 0,
     noDamageLimit: NO_DAMAGE_TURN_LIMIT,
-    gridSize: GRID_SIZE
+    gridSize: GRID_SIZE,
+    practice: toss.practice === true
   };
   recordPosition(roomId, activeGames[roomId]);
   gameLogs[roomId] = { turnNumber: 1, nextId: 1, entries: [] };
@@ -814,6 +851,12 @@ async function endGame(io, roomId, game, winnerId, loserId, reason = 'normal') {
   delete gameLogs[roomId];
   delete playerInfos[roomId];
   delete drawOfferStats[roomId];
+
+  if (game.practice) {
+    io.to(roomId).emit('GAME_OVER', { winnerId, loserId, reason, eloChanges: null });
+    closePractice(roomId, game);
+    return;
+  }
   try {
     const p1Result = await pool.query('SELECT elo_rating FROM users WHERE id = $1', [game.players.p1.userId]);
     const p2Result = await pool.query('SELECT elo_rating FROM users WHERE id = $1', [game.players.p2.userId]);
@@ -860,6 +903,12 @@ async function endGameDraw(io, roomId, game, reason = 'stalemate') {
   delete gameLogs[roomId];
   delete playerInfos[roomId];
   delete drawOfferStats[roomId];
+
+  if (game.practice) {
+    io.to(roomId).emit('GAME_DRAW', { reason, eloChanges: null });
+    closePractice(roomId, game);
+    return;
+  }
   try {
     const p1Result = await pool.query('SELECT elo_rating FROM users WHERE id = $1', [game.players.p1.userId]);
     const p2Result = await pool.query('SELECT elo_rating FROM users WHERE id = $1', [game.players.p2.userId]);
