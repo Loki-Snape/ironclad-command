@@ -6,6 +6,8 @@ CREATE TABLE users (
   wins INT DEFAULT 0,
   losses INT DEFAULT 0,
   draws INT DEFAULT 0,
+  is_bot BOOLEAN NOT NULL DEFAULT FALSE,
+  bot_home_elo INT,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
