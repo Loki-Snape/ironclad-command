@@ -4,6 +4,7 @@ import Grave from './Grave';
 import UnitIcon from './UnitIcon';
 import PlayerCard from './PlayerCard';
 import MoveHistory from './MoveHistory';
+import BackButton from './BackButton';
 
 const FAIL_TEXT = {
   not_found: 'This match is no longer live.',
@@ -49,14 +50,7 @@ export default function SpectatorScreen({ roomId, onBack }) {
     };
   }, [roomId]);
 
-  const back = (
-    <button
-      className="self-start bg-[#1A202C] border border-cyan-500/20 text-[#00D2FF] text-sm px-3 py-1.5 rounded hover:bg-[#252b3d] transition"
-      onClick={onBack}
-    >
-      &lt; Back
-    </button>
-  );
+  const back = <BackButton onClick={onBack} width="max-w-[504px]" />;
 
   if (!view) {
     return (

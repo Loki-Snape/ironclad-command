@@ -48,7 +48,7 @@ async function startMatch(socket, roomPromise, guess) {
 
   const list = async () => (await ask(s, 'LIST_GAMES', {}, 'GAMES_LIST')).games;
   const row = (await list()).find((g) => g.roomId === roomId);
-  check('1. The match is listed with both players', !!row && row.p1.username === 'specA' && row.p2.username === 'specB');
+  check('1. The match is listed with both players', !!row && [row.p1.username, row.p2.username].sort().join() === 'specA,specB');
 
   const bad1 = await ask(s, 'SPECTATE_GAME', { roomId: 'nope' }, 'SPECTATE_FAILED');
   const bad2 = await ask(s, 'SPECTATE_GAME', { roomId: '__proto__' }, 'SPECTATE_FAILED');
@@ -99,6 +99,10 @@ async function startMatch(socket, roomPromise, guess) {
   await wait(800);
   check('9. The spectator is told when the match is cancelled', seen.includes('MATCH_CANCELLED'));
   check('10. A finished match leaves the list', !(await list()).some((g) => g.roomId === roomId));
+
+  // End the practice match, or an immediate rerun cannot start a new one.
+  c.emit('RESIGN', { roomId: practice.roomId });
+  await wait(500);
 
   console.log('Summary: ' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed > 0 ? 1 : 0);

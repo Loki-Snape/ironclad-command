@@ -1,3 +1,4 @@
+import BackButton from './BackButton';
 import { useEffect } from 'react';
 
 const TURNS = [
@@ -23,13 +24,8 @@ export default function HowToPlayScreen({ onBack }) {
   useEffect(() => { window.scrollTo(0, 0); }, []);
 
   return (
-    <div className="board-bg min-h-screen px-3 pt-16 pb-10">
-      <button
-        className="fixed top-4 left-4 bg-[#1A202C] border border-cyan-500/20 text-[#00D2FF] text-sm px-3 py-1.5 rounded hover:bg-[#252b3d] transition z-50"
-        onClick={onBack}
-      >
-        &lt; Back
-      </button>
+    <div className="board-bg min-h-screen px-3 pt-6 pb-10">
+      <BackButton onClick={onBack} width="max-w-2xl" />
       <div className="max-w-2xl mx-auto space-y-4">
         <h1 className="text-4xl font-bold text-[#00D2FF] text-center">HOW TO PLAY</h1>
         <p className="text-gray-400 text-sm text-center">

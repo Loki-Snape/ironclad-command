@@ -1,3 +1,4 @@
+import BackButton from './BackButton';
 import { useEffect, useState } from 'react';
 import { socket } from '../socket';
 
@@ -24,14 +25,9 @@ export default function LiveGamesScreen({ onWatch, onBack }) {
   const name = (p) => `${p.username} (${p.elo ?? '--'})`;
 
   return (
-    <div className="board-bg min-h-screen px-2 pb-10">
-      <button
-        className="fixed top-4 left-4 bg-[#1A202C] border border-cyan-500/20 text-[#00D2FF] text-sm px-3 py-1.5 rounded hover:bg-[#252b3d] transition z-50"
-        onClick={onBack}
-      >
-        &lt; Back
-      </button>
-      <h1 className="text-4xl font-bold text-[#00D2FF] text-center pt-16 mb-2">LIVE MATCHES</h1>
+    <div className="board-bg min-h-screen px-2 pt-6 pb-10">
+      <BackButton onClick={onBack} width="max-w-2xl" />
+      <h1 className="text-4xl font-bold text-[#00D2FF] text-center mb-2">LIVE MATCHES</h1>
       <p className="text-center text-gray-400 text-sm mb-6">The list refreshes every 5 seconds</p>
       <div className="max-w-2xl mx-auto flex flex-col gap-2">
         {games === null && <p className="text-center text-gray-400">Loading matches...</p>}

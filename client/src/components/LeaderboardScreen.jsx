@@ -1,3 +1,4 @@
+import BackButton from './BackButton';
 import React, { useEffect, useRef, useState } from 'react';
 import { getLeaderboard } from '../api/auth';
 
@@ -70,14 +71,9 @@ function LeaderboardScreen({ currentUserId, onBack }) {
   const GRID = 'grid grid-cols-[3rem_minmax(0,1fr)_4rem_6rem] sm:grid-cols-[3.5rem_minmax(0,1fr)_4.5rem_4.5rem_5rem_6.5rem] items-center gap-2 px-4';
 
   return (
-    <div className="board-bg min-h-screen relative pb-24">
-      <button
-        className="fixed top-4 left-4 bg-[#1A202C] border border-cyan-500/20 text-[#00D2FF] text-sm px-3 py-1.5 rounded hover:bg-[#252b3d] transition z-50"
-        onClick={onBack}
-      >
-        &lt; Back
-      </button>
-      <h1 className="text-4xl font-bold text-[#00D2FF] text-center mt-8">LEADERBOARD</h1>
+    <div className="board-bg min-h-screen relative pt-6 pb-24">
+      <BackButton onClick={onBack} width="max-w-3xl px-2" />
+      <h1 className="text-4xl font-bold text-[#00D2FF] text-center">LEADERBOARD</h1>
       <p className="text-center text-gray-400 text-sm mt-1">Top commanders ranked by ELO</p>
       <div className="max-w-3xl mx-auto mt-6 px-2">
         <div className="overflow-x-auto">

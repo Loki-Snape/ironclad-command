@@ -1,3 +1,4 @@
+import BackButton from './BackButton';
 import React, { useEffect, useState } from 'react';
 import { getProfile, getMatchHistory } from '../api/auth';
 import DeckBuilder from './DeckBuilder';
@@ -132,16 +133,11 @@ function ProfileScreen({ userId, onBack }) {
   } = profile;
 
   return (
-    <div className="board-bg min-h-screen relative">
+    <div className="board-bg min-h-screen relative pt-6">
       {/* Back button */}
-      <button
-        className="fixed top-4 left-4 bg-[#1A202C] border border-cyan-500/20 text-[#00D2FF] text-sm px-3 py-1.5 rounded hover:bg-[#252b3d] transition z-50"
-        onClick={onBack}
-      >
-        &lt; Back
-      </button>
+      <BackButton onClick={onBack} width="max-w-2xl px-2" />
 
-      <h1 className="text-4xl font-bold text-[#00D2FF] text-center mt-8 mb-6">PROFILE</h1>
+      <h1 className="text-4xl font-bold text-[#00D2FF] text-center mb-6">PROFILE</h1>
       <h2 className="text-2xl font-semibold text-white text-center mb-8">{username}</h2>
 
       <div className="max-w-2xl mx-auto px-2 grid grid-cols-2 gap-4">
