@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { socket } from '../socket';
 
 /**
@@ -12,6 +12,11 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver }) {
   // Initialise from the snapshot we received when the screen was shown
   const [game, setGame] = useState(gameData.gameState);
   const [selectedUnit, setSelectedUnit] = useState(null);
+  const [opponentGone, setOpponentGone] = useState(
+    gameData.opponentDisconnected ? { secondsLeft: gameData.opponentDisconnected.secondsLeft } : null
+  );
+  const [opponentBack, setOpponentBack] = useState(false);
+  const backTimerRef = useRef(null);
 
   // ---------------------------------------------------------------------
   // Socket listeners
@@ -22,7 +27,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver }) {
     };
     const handleGameOver = (payload) => {
       // payload contains: winnerId, loserId, eloChanges (e.g., { p1: 15, p2: -15 })
-      const { winnerId, loserId, eloChanges } = payload;
+      const { winnerId, loserId, eloChanges, reason } = payload;
       const winnerUsername =
         winnerId === game.players?.p1?.userId ? game.players?.p1?.username : game.players?.p2?.username;
       const loserUsername =
@@ -35,6 +40,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver }) {
         winnerUsername,
         loserUsername,
         eloChanges,
+        reason,
         isCurrentUserWinner,
         isP1,
       });
@@ -56,6 +62,37 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver }) {
       return () => clearTimeout(timer);
     }
   }, [game?.actionPoints, game?.turn, currentUserId, gameData.roomId]);
+
+  useEffect(() => {
+    const onGone = ({ userId, secondsLeft }) => {
+      if (userId === currentUserId) return;
+      setOpponentBack(false);
+      setOpponentGone({ secondsLeft });
+    };
+    const onBack = ({ userId }) => {
+      if (userId === currentUserId) return;
+      setOpponentGone(null);
+      setOpponentBack(true);
+      clearTimeout(backTimerRef.current);
+      backTimerRef.current = setTimeout(() => setOpponentBack(false), 3000);
+    };
+    socket.on('OPPONENT_DISCONNECTED', onGone);
+    socket.on('OPPONENT_RECONNECTED', onBack);
+    return () => {
+      socket.off('OPPONENT_DISCONNECTED', onGone);
+      socket.off('OPPONENT_RECONNECTED', onBack);
+      clearTimeout(backTimerRef.current);
+    };
+  }, [currentUserId]);
+
+  const opponentIsGone = opponentGone !== null;
+  useEffect(() => {
+    if (!opponentIsGone) return;
+    const id = setInterval(() => {
+      setOpponentGone((prev) => (prev ? { secondsLeft: Math.max(0, prev.secondsLeft - 1) } : prev));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [opponentIsGone]);
 
   // ---------------------------------------------------------------------
   // Helper functions
@@ -187,6 +224,16 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver }) {
 
   return (
     <div className="p-4 bg-[#0B0E14] min-h-screen flex flex-col items-center">
+      {opponentGone && (
+        <div className="w-full max-w-md mb-3 px-4 py-2 rounded border border-[#FFB800] bg-[#FFB800]/10 text-[#FFB800] text-sm text-center">
+          Opponent disconnected. Auto-win in {opponentGone.secondsLeft}s
+        </div>
+      )}
+      {opponentBack && (
+        <div className="w-full max-w-md mb-3 px-4 py-2 rounded border border-[#00FF66] bg-[#00FF66]/10 text-[#00FF66] text-sm text-center">
+          Opponent returned!
+        </div>
+      )}
       {/* HUD */}
       <div className="w-full flex justify-between items-center mb-4 text-sm">
         {/* Left side: YOU ARE + Turn indicator */}

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import AuthScreen from './components/AuthScreen';
 import HomeScreen from './components/HomeScreen';
 import MatchmakingScreen from './components/MatchmakingScreen';
@@ -9,6 +9,11 @@ import ProfileScreen from './components/ProfileScreen';
 import { checkSession, logout } from './api/auth';
 import { socket } from './socket';
 
+const ROOM_KEY = 'ironclad_active_room';
+const saveRoom = (roomId) => { try { sessionStorage.setItem(ROOM_KEY, String(roomId)); } catch { /* ignore */ } };
+const clearRoom = () => { try { sessionStorage.removeItem(ROOM_KEY); } catch { /* ignore */ } };
+const hasRoom = () => { try { return !!sessionStorage.getItem(ROOM_KEY); } catch { return false; } };
+
 function App() {
   const [user, setUser] = useState(null);
   const [checkingSession, setCheckingSession] = useState(true);
@@ -16,12 +21,62 @@ function App() {
   const [tossData, setTossData] = useState(null);
   const [gameData, setGameData] = useState(null);
   const [gameResult, setGameResult] = useState(null);
+  const [notice, setNotice] = useState(null);   // { title, message } for the 'notice' screen
+  const [battleKey, setBattleKey] = useState(0);
+  const userIdRef = useRef(null);
 
   useEffect(() => {
     checkSession()
-      .then((u) => setUser(u))
+      .then((u) => {
+        setUser(u);
+        if (u) {
+          userIdRef.current = u.id;
+          if (hasRoom()) {
+            if (!socket.connected) socket.connect();
+            else socket.emit('REJOIN_GAME', { userId: u.id });
+          }
+        }
+      })
       .catch(() => setUser(null))
       .finally(() => setCheckingSession(false));
+  }, []);
+
+  useEffect(() => {
+    const onConnect = () => {
+      if (hasRoom() && userIdRef.current != null) socket.emit('REJOIN_GAME', { userId: userIdRef.current });
+    };
+    const onRejoined = (payload) => {
+      saveRoom(payload.roomId);
+      setGameData({ roomId: payload.roomId, gameState: payload.gameState, opponentDisconnected: payload.opponentDisconnected });
+      setBattleKey((k) => k + 1);
+      setScreen('battle');
+    };
+    const onRejoinFailed = () => {
+      clearRoom();
+      setGameData(null);
+      setTossData(null);
+      setNotice({ title: 'MATCH ENDED', message: 'Your previous match is no longer active. If you were away too long, it counted as a forfeit.' });
+      setScreen('notice');
+    };
+    const onMatchCancelled = ({ reason }) => {
+      clearRoom();
+      setGameData(null);
+      setTossData(null);
+      setNotice({ title: 'MATCH CANCELLED', message: reason === 'opponent_left_toss' ? 'Your opponent left during the toss. No ELO was changed.' : 'Both players disconnected. No ELO was changed.' });
+      setScreen('notice');
+    };
+
+    socket.on('connect', onConnect);
+    socket.on('REJOINED', onRejoined);
+    socket.on('REJOIN_FAILED', onRejoinFailed);
+    socket.on('MATCH_CANCELLED', onMatchCancelled);
+
+    return () => {
+      socket.off('connect', onConnect);
+      socket.off('REJOINED', onRejoined);
+      socket.off('REJOIN_FAILED', onRejoinFailed);
+      socket.off('MATCH_CANCELLED', onMatchCancelled);
+    };
   }, []);
 
   const getEloChange = () => {
@@ -33,6 +88,8 @@ function App() {
   const handleLogout = async () => {
     await logout();
     if (socket.connected) socket.disconnect();
+    userIdRef.current = null;
+    clearRoom();
     setUser(null);
     setScreen('home');
     setTossData(null);
@@ -41,11 +98,13 @@ function App() {
   };
 
   const handleGameStarted = (data) => {
+    saveRoom(data.roomId);
     setGameData(data);
     setScreen('battle');
   };
 
   const handleGameOver = (result) => {
+    clearRoom();
     setGameResult(result);
     setScreen('gameover');
   };
@@ -53,6 +112,18 @@ function App() {
   const handlePlayAgain = () => {
     setGameData(null);
     setGameResult(null);
+    setTossData(null);
+    setNotice(null);
+    clearRoom();
+    setScreen('matchmaking');
+  };
+
+  const handleGoHome = () => {
+    setGameData(null);
+    setGameResult(null);
+    setTossData(null);
+    setNotice(null);
+    clearRoom();
     setScreen('home');
   };
 
@@ -69,12 +140,40 @@ function App() {
   }
 
   if (!user) {
-    return <AuthScreen onAuthSuccess={(u) => { setUser(u); setScreen('home'); }} />;
+    return <AuthScreen onAuthSuccess={(u) => { setUser(u); userIdRef.current = u.id; setScreen('home'); }} />;
+  }
+
+  if (screen === 'notice' && notice) {
+    return (
+      <div className="min-h-screen bg-[#0B0E14] flex items-center justify-center">
+        <div className="text-center flex flex-col items-center">
+          <h1 className="text-4xl font-bold mb-4" style={{ color: '#FFB800' }}>
+            {notice.title}
+          </h1>
+          <p className="text-gray-300 mb-4 max-w-md">{notice.message}</p>
+          <div className="flex gap-3 mt-4">
+            <button
+              className="bg-[#00D2FF] text-[#0B0E14] font-semibold px-6 py-3 rounded-lg hover:bg-[#00B2FF] transition"
+              onClick={handlePlayAgain}
+            >
+              PLAY AGAIN
+            </button>
+            <button
+              className="bg-[#1A202C] border border-cyan-500/20 text-[#00D2FF] font-semibold px-6 py-3 rounded-lg hover:bg-[#252b3d] transition"
+              onClick={handleGoHome}
+            >
+              HOME
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   if (screen === 'battle' && gameData) {
     return (
       <BattleGrid
+        key={battleKey}
         gameData={gameData}
         currentUserId={user.id}
         onGameOver={handleGameOver}
@@ -101,17 +200,30 @@ function App() {
             {gameResult.isCurrentUserWinner ? 'VICTORY!' : 'DEFEAT'}
           </h1>
           <p className="text-xl text-[#00D2FF] mb-2">{gameResult.winnerUsername} wins!</p>
+          {gameResult.reason === 'forfeit' && (
+            <p className="text-sm text-gray-300 mb-2">
+              {gameResult.isCurrentUserWinner ? 'Your opponent disconnected and forfeited.' : 'You forfeited by disconnecting.'}
+            </p>
+          )}
           {change != null && (
             <p className="text-lg font-semibold" style={{ color: positive ? '#00FF66' : '#FF2E63' }}>
               {positive ? `+${change}` : `${change}`} ELO
             </p>
           )}
-          <button
-            className="bg-[#00D2FF] text-[#0B0E14] font-semibold px-6 py-3 rounded-lg hover:bg-[#00B2FF] transition mt-4"
-            onClick={handlePlayAgain}
-          >
-            PLAY AGAIN
-          </button>
+          <div className="flex gap-3 mt-4">
+            <button
+              className="bg-[#00D2FF] text-[#0B0E14] font-semibold px-6 py-3 rounded-lg hover:bg-[#00B2FF] transition"
+              onClick={handlePlayAgain}
+            >
+              PLAY AGAIN
+            </button>
+            <button
+              className="bg-[#1A202C] border border-cyan-500/20 text-[#00D2FF] font-semibold px-6 py-3 rounded-lg hover:bg-[#252b3d] transition"
+              onClick={handleGoHome}
+            >
+              HOME
+            </button>
+          </div>
         </div>
       </div>
     );
