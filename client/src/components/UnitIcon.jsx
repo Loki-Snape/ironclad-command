@@ -1,0 +1,38 @@
+export default function UnitIcon({ type, className = 'w-4 h-4 text-white' }) {
+  const shapes = {
+    Assault: (
+      <path d="M12 2 L20 6 L20 12 C20 17 16.5 20.5 12 22 C7.5 20.5 4 17 4 12 L4 6 Z" />
+    ),
+    Sniper: (
+      <>
+        <circle cx="12" cy="12" r="8" />
+        <line x1="12" y1="4" x2="12" y2="20" />
+        <line x1="4" y1="12" x2="20" y2="12" />
+      </>
+    ),
+    Support: (
+      <>
+        <line x1="12" y1="5" x2="12" y2="19" />
+        <line x1="5" y1="12" x2="19" y2="12" />
+      </>
+    ),
+  };
+
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {Object.prototype.hasOwnProperty.call(shapes, type) ? (
+        shapes[type]
+      ) : (
+        <circle cx="12" cy="12" r="6" />
+      )}
+    </svg>
+  );
+}
