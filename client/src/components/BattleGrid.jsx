@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { socket } from '../socket';
 import Grave from './Grave';
+import UnitIcon from './UnitIcon';
+import { UNIT_META, getUnitMeta } from '../config/unitMeta';
 
 /**
  * BattleGrid component renders the main 5x5 battlefield with HUD and legend.
@@ -235,24 +237,13 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
     const isDead = unit.hp <= 0;
     if (isDead) return <Grave ownerColor={ownerColor} />;
     const hpRatio = unit.maxHp ? unit.hp / unit.maxHp : 0;
-    const svgMap = {
-      Assault: (
-        <svg viewBox="0 0 24 24" className="w-4 h-4 text-white" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2 L20 6 L20 12 C20 17 16.5 20.5 12 22 C7.5 20.5 4 17 4 12 L4 6 Z" /></svg>
-      ),
-      Sniper: (
-        <svg viewBox="0 0 24 24" className="w-4 h-4 text-white" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="8" /><line x1="12" y1="4" x2="12" y2="20" /><line x1="4" y1="12" x2="20" y2="12" /></svg>
-      ),
-      Support: (
-        <svg viewBox="0 0 24 24" className="w-4 h-4 text-white" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
-      ),
-    }[unit.type] || null;
 
     return (
       <div
         className="relative flex items-center justify-center w-12 h-12 rounded-full"
         style={{ backgroundColor: ownerColor, opacity: isDead ? 0.3 : 1 }}
       >
-        {svgMap}
+        <UnitIcon type={unit.type} />
         {/* Health bar */}
         <div className="absolute bottom-0 left-1 right-1 h-1 bg-gray-700 rounded">
           <div
@@ -274,6 +265,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
   const youAreBlue = currentUserId === game?.players?.p1?.userId;
   const youColor = youAreBlue ? '#00D2FF' : '#FF2E63';
   const youSideLabel = youAreBlue ? 'BLUE' : 'RED';
+  const selectedInfo = selectedUnit ? game?.units?.find((u) => u.id === selectedUnit && u.hp > 0) : null;
 
   return (
     <div className="p-4 bg-[#0B0E14] min-h-screen flex flex-col items-center">
@@ -410,27 +402,54 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
         )}
       </div>
 
+      <div className="w-full max-w-md mt-4 bg-[#1A202C] border border-cyan-500/20 rounded-lg p-3 min-h-[5.5rem]">
+        {selectedInfo ? (
+          <>
+            <div className="flex items-center gap-3">
+              <div
+                className="w-9 h-9 rounded-full flex items-center justify-center"
+                style={{ backgroundColor: selectedInfo.owner === game.players?.p1?.userId ? '#00D2FF' : '#FF2E63' }}
+              >
+                <UnitIcon type={selectedInfo.type} className="w-5 h-5 text-white" />
+              </div>
+              <div>
+                <p className="text-white font-bold leading-tight">{getUnitMeta(selectedInfo.type).label}</p>
+                <p className="text-gray-400 text-xs">{getUnitMeta(selectedInfo.type).role}</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-center mt-3">
+              <div>
+                <p className="text-gray-400 text-xs">HP</p>
+                <p className="font-bold" style={{ color: healthBarColor(selectedInfo.hp / selectedInfo.maxHp) }}>
+                  {selectedInfo.hp} / {selectedInfo.maxHp}
+                </p>
+              </div>
+              <div>
+                <p className="text-gray-400 text-xs">ATTACK</p>
+                <p className="text-white font-bold">{selectedInfo.atk}</p>
+              </div>
+              <div>
+                <p className="text-gray-400 text-xs">RANGE</p>
+                <p className="text-white font-bold">{selectedInfo.range}</p>
+              </div>
+            </div>
+          </>
+        ) : (
+          <p className="text-gray-500 text-sm">Select one of your mechs to see its stats.</p>
+        )}
+      </div>
+
       {/* Legend */}
       <div className="mt-4 text-gray-300 text-sm w-full max-w-md">
         <div className="flex items-center space-x-4 mb-2">
-          <div className="flex items-center space-x-1">
-            <div className="w-4 h-4 rounded-full bg-[#00D2FF] flex items-center justify-center text-white">
-              <svg viewBox="0 0 24 24" className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2 L20 6 L20 12 C20 17 16.5 20.5 12 22 C7.5 20.5 4 17 4 12 L4 6 Z" /></svg>
+          {Object.keys(UNIT_META).map((type) => (
+            <div key={type} className="flex items-center space-x-1">
+              <div className="w-4 h-4 rounded-full bg-[#00D2FF] flex items-center justify-center text-white">
+                <UnitIcon type={type} className="w-3 h-3" />
+              </div>
+              <span>{getUnitMeta(type).label}</span>
             </div>
-            <span>Assault</span>
-          </div>
-          <div className="flex items-center space-x-1">
-            <div className="w-4 h-4 rounded-full bg-[#00D2FF] flex items-center justify-center text-white">
-              <svg viewBox="0 0 24 24" className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="8" /><line x1="12" y1="4" x2="12" y2="20" /><line x1="4" y1="12" x2="20" y2="12" /></svg>
-            </div>
-            <span>Sniper</span>
-          </div>
-          <div className="flex items-center space-x-1">
-            <div className="w-4 h-4 rounded-full bg-[#00D2FF] flex items-center justify-center text-white">
-              <svg viewBox="0 0 24 24" className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
-            </div>
-            <span>Support</span>
-          </div>
+          ))}
         </div>
         <div className="text-gray-500 text-xs">
           Move: 1 AP | Attack: 2 AP | Graves block movement
