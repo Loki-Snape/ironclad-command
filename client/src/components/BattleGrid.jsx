@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { socket } from '../socket';
 import Grave from './Grave';
 import UnitIcon from './UnitIcon';
-import { UNIT_META, getUnitMeta } from '../config/unitMeta';
+import { UNIT_META, getUnitMeta, getEffectiveStats } from '../config/unitMeta';
 
 const CELL = 44; // cell size in pixels
 
@@ -163,6 +163,24 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
   const manhattanDist = (a, b) =>
     Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 
+  // True if `unit` may move to (x, y): 1 tile, or 2 tiles if its first-move bonus is available
+  // and at least one cell on the way is free. Mirrors isValidMove in backend/config/units.js.
+  const canReach = (unit, x, y) => {
+    if (getUnitAt(x, y)) return false;
+    const dx = Math.abs(unit.x - x);
+    const dy = Math.abs(unit.y - y);
+    const dist = dx + dy;
+    if (dist === 1) return true;
+    if (dist === 2 && unit.firstMoveAvailable === true) {
+      let mids;
+      if (dx === 2) mids = [[(unit.x + x) / 2, unit.y]];
+      else if (dy === 2) mids = [[unit.x, (unit.y + y) / 2]];
+      else mids = [[x, unit.y], [unit.x, y]];
+      return mids.some(([mx, my]) => !getUnitAt(mx, my));
+    }
+    return false;
+  };
+
   // Move validation – exactly one tile away, empty, owned unit, and player's turn
   const isValidMoveTarget = (x, y) => {
     if (!selectedUnit) return false;
@@ -170,8 +188,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
     if (!unit) return false;
     if (!isOwnedByCurrentPlayer(unit)) return false;
     if (!isCurrentPlayerTurn()) return false;
-    if (getUnitAt(x, y)) return false; // occupied
-    return manhattanDist({ x, y }, { x: unit.x, y: unit.y }) === 1;
+    return canReach(unit, x, y);
   };
 
   // Attack validation – enemy unit alive and within attacker's range
@@ -183,7 +200,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
     if (enemy.owner === currentUserId) return false; // not enemy
     if (enemy.hp <= 0) return false; // dead
     const distance = manhattanDist({ x: attacker.x, y: attacker.y }, { x: enemy.x, y: enemy.y });
-    return distance <= attacker.range;
+    return distance <= getEffectiveStats(attacker).range;
   };
 
   // ---------------------------------------------------------------------
@@ -269,6 +286,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
   const youColor = youAreBlue ? '#00D2FF' : '#FF2E63';
   const youSideLabel = youAreBlue ? 'BLUE' : 'RED';
   const selectedInfo = selectedUnit ? game?.units?.find((u) => u.id === selectedUnit && u.hp > 0) : null;
+  const selectedStats = selectedInfo ? getEffectiveStats(selectedInfo) : null;
 
   return (
     <div className="p-4 bg-[#0B0E14] min-h-screen flex flex-col items-center">
@@ -423,7 +441,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
                 <p className="text-gray-400 text-xs">{getUnitMeta(selectedInfo.type).role}</p>
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-2 text-center mt-3">
+            <div className={`grid ${typeof selectedInfo.ammo === 'number' ? 'grid-cols-4' : 'grid-cols-3'} gap-2 text-center mt-3`}>
               <div>
                 <p className="text-gray-400 text-xs">HP</p>
                 <p className="font-bold" style={{ color: healthBarColor(selectedInfo.hp / selectedInfo.maxHp) }}>
@@ -432,13 +450,27 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
               </div>
               <div>
                 <p className="text-gray-400 text-xs">ATTACK</p>
-                <p className="text-white font-bold">{selectedInfo.atk}</p>
+                <p className="text-white font-bold">{selectedStats.atk}</p>
               </div>
               <div>
                 <p className="text-gray-400 text-xs">RANGE</p>
-                <p className="text-white font-bold">{selectedInfo.range}</p>
+                <p className="text-white font-bold">{selectedStats.range}</p>
               </div>
+              {typeof selectedInfo.ammo === 'number' && (
+                <div>
+                  <p className="text-gray-400 text-xs">AMMO</p>
+                  <p className={selectedInfo.ammo <= 0 ? 'text-[#FF2E63] font-bold' : 'text-white font-bold'}>
+                    {selectedInfo.ammo} / {getUnitMeta(selectedInfo.type).maxAmmo}
+                  </p>
+                </div>
+              )}
             </div>
+            {selectedStats.outOfAmmo && (
+              <p className="text-[#FF2E63] text-xs mt-2">Out of ammo: weak close-range attacks only.</p>
+            )}
+            {selectedInfo.firstMoveAvailable && (
+              <p className="text-[#00FF66] text-xs mt-2">First move can cover 2 tiles.</p>
+            )}
           </>
         ) : (
           <p className="text-gray-500 text-sm">Select one of your mechs to see its stats.</p>
@@ -458,7 +490,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
           ))}
         </div>
         <div className="text-gray-500 text-xs">
-          Move: 1 AP | Attack: 2 AP | Graves block movement
+          Move: 1 AP | Attack: 2 AP | Graves block movement | Assault's first move can cover 2 tiles
         </div>
       </div>
     </div>
