@@ -8,6 +8,7 @@ const { findPair, botDelayMs } = require('../engine/matchmaking');
 const { balanceBots } = require('../engine/botBalance');
 const { verifySocketToken } = require('../utils/socketToken');
 const { createLimiter } = require('../utils/rateLimit');
+const { debugEventsEnabled, registerDebugEvents } = require('./debugEvents');
 
 // Local tests only: lets a socket without a token name its own userId. Ignored in production.
 const ALLOW_TEST_SOCKETS = process.env.ALLOW_TEST_SOCKETS === 'true' && process.env.NODE_ENV !== 'production';
@@ -277,38 +278,7 @@ function initGameSockets(io) {
       finishAbsorbChoice(io, roomId, plan, false);
     });
 
-    // DEBUG ONLY: remove before final hardening commit
-    socket.on('DEBUG_FORCE_DRAW', ({ roomId }) => {
-      if (process.env.ENABLE_DEBUG_DRAW !== 'true') return;
-      const game = activeGames[roomId];
-      if (!game) return;
-      if (socket.userId !== game.players.p1.userId && socket.userId !== game.players.p2.userId) return;
-      endGameDraw(io, roomId, game, 'debug');
-    });
-
-    // DEBUG ONLY: remove before final hardening commit (#23)
-    socket.on('DEBUG_SET_UNITS', ({ roomId, units, actionPoints }) => {
-      if (process.env.ENABLE_DEBUG_DRAW !== 'true') return;
-      const game = activeGames[roomId];
-      if (!game || !Array.isArray(units)) return;
-      if (socket.userId !== game.players.p1.userId && socket.userId !== game.players.p2.userId) return;
-      try {
-        game.units = units.map((u) => {
-          const unit = createUnit(u.type, u.id, u.owner, u.x, u.y);
-          if (typeof u.hp === 'number') unit.hp = u.hp;
-          if (typeof u.ammo === 'number') unit.ammo = u.ammo;
-          if (typeof u.healsLeft === 'number') unit.healsLeft = u.healsLeft;
-          if (u.revive && typeof u.revive === 'object') unit.revive = u.revive;
-          if (typeof u.absorbsLeft === 'number') unit.absorbsLeft = u.absorbsLeft;
-          return unit;
-        });
-      } catch (error) {
-        console.error('DEBUG_SET_UNITS error:', error.message);
-        return;
-      }
-      if (typeof actionPoints === 'number') game.actionPoints = actionPoints;
-      io.to(roomId).emit('STATE_UPDATED', game);
-    });
+    if (debugEventsEnabled()) registerDebugEvents(socket, { io, activeGames, endGameDraw });
 
     socket.on('REJOIN_GAME', ({ userId }) => {
       if (userId === undefined || userId === null) return;
