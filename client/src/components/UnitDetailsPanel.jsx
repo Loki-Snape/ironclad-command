@@ -23,21 +23,21 @@ export default function UnitDetailsPanel({ unit, ownerColor }) {
   const hasAmmo = typeof unit.ammo === 'number';
 
   return (
-    <div className="bg-[#1A202C] border border-cyan-500/20 rounded-lg p-3 h-full overflow-y-auto">
-      <div className="flex items-center gap-3">
+    <div className="scroll-hover bg-[#1A202C] border border-cyan-500/20 rounded-lg p-3 h-full overflow-y-auto">
+      <div className="flex items-center gap-2">
         <div
-          className="w-12 h-12 rounded-full flex items-center justify-center shrink-0"
+          className="w-10 h-10 rounded-full flex items-center justify-center shrink-0"
           style={{ backgroundColor: ownerColor }}
         >
-          <UnitIcon type={unit.type} className="w-7 h-7 text-white" />
+          <UnitIcon type={unit.type} className="w-6 h-6 text-white" />
         </div>
         <div className="min-w-0">
           <p className="text-white font-bold leading-tight">{meta.label}</p>
-          <p className="text-gray-400 text-xs">{meta.role}</p>
+          <p className="text-gray-400 text-xs leading-tight">{meta.role}</p>
         </div>
       </div>
 
-      <div className="mt-4">
+      <div className="mt-2">
         <div className="flex justify-between text-xs text-gray-400 mb-1">
           <span>HP</span>
           <span className="font-bold" style={{ color: hpColor(ratio) }}>{unit.hp} / {unit.maxHp}</span>
@@ -47,45 +47,43 @@ export default function UnitDetailsPanel({ unit, ownerColor }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 text-center mt-4">
-        <div className="bg-[#0B0E14] rounded p-2">
-          <p className="text-gray-400 text-xs">ATTACK</p>
-          <p className="text-white font-bold">{stats.atk}</p>
+      <div className="grid grid-cols-2 gap-1.5 text-center mt-2">
+        <div className="bg-[#0B0E14] rounded px-1 py-1">
+          <p className="text-gray-400 text-[10px] leading-tight">ATTACK</p>
+          <p className="text-white font-bold text-sm leading-tight">{stats.atk}</p>
         </div>
-        <div className="bg-[#0B0E14] rounded p-2">
-          <p className="text-gray-400 text-xs">RANGE</p>
-          <p className="text-white font-bold">{stats.range}</p>
+        <div className="bg-[#0B0E14] rounded px-1 py-1">
+          <p className="text-gray-400 text-[10px] leading-tight">RANGE</p>
+          <p className="text-white font-bold text-sm leading-tight">{stats.range}</p>
         </div>
         {hasAmmo && (
-          <div className="bg-[#0B0E14] rounded p-2">
-            <p className="text-gray-400 text-xs">AMMO</p>
-            <p className={unit.ammo <= 0 ? 'text-[#FF2E63] font-bold' : 'text-white font-bold'}>
+          <div className="bg-[#0B0E14] rounded px-1 py-1">
+            <p className="text-gray-400 text-[10px] leading-tight">AMMO</p>
+            <p className={unit.ammo <= 0 ? 'text-[#FF2E63] font-bold text-sm leading-tight' : 'text-white font-bold text-sm leading-tight'}>
               {unit.ammo} / {meta.maxAmmo}
             </p>
           </div>
         )}
-        <div className="bg-[#0B0E14] rounded p-2">
-          <p className="text-gray-400 text-xs">POSITION</p>
-          <p className="text-white font-bold">({unit.x}, {unit.y})</p>
+        <div className="bg-[#0B0E14] rounded px-1 py-1">
+          <p className="text-gray-400 text-[10px] leading-tight">POSITION</p>
+          <p className="text-white font-bold text-sm leading-tight">({unit.x}, {unit.y})</p>
         </div>
       </div>
 
-      <p className="text-gray-400 text-xs mt-4 mb-1">ABILITIES</p>
-      {abilities.length === 0 ? (
-        <p className="text-gray-500 text-sm">None</p>
-      ) : (
-        <ul className="text-sm text-white space-y-0.5">
-          {abilities.map((a) => (
-            <li key={a.id}>{a.label}</li>
-          ))}
-        </ul>
-      )}
+      <div className="mt-2 flex flex-wrap items-baseline gap-x-2">
+        <span className="text-gray-400 text-[10px]">ABILITIES</span>
+        {abilities.length === 0 ? (
+          <span className="text-gray-500 text-xs">None</span>
+        ) : (
+          <span className="text-white text-xs">{abilities.map((a) => a.label).join(', ')}</span>
+        )}
+      </div>
 
       {stats.outOfAmmo && (
-        <p className="text-[#FF2E63] text-xs mt-3">Out of ammo: weak close-range attacks only.</p>
+        <p className="text-[#FF2E63] text-xs mt-2">Out of ammo: weak close-range attacks only.</p>
       )}
       {unit.firstMoveAvailable && (
-        <p className="text-[#00FF66] text-xs mt-3">First move can cover 2 tiles.</p>
+        <p className="text-[#00FF66] text-xs mt-2">First move can cover 2 tiles.</p>
       )}
     </div>
   );

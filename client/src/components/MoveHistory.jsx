@@ -38,7 +38,7 @@ export default function MoveHistory({ log = [], players }) {
   return (
     <div className="bg-[#1A202C] border border-cyan-500/20 rounded-lg h-full flex flex-col">
       <p className="text-gray-400 text-xs tracking-wider px-3 pt-3 pb-2 border-b border-cyan-500/20">MOVE HISTORY</p>
-      <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1 text-xs">
+      <div ref={listRef} className="scroll-hover flex-1 min-h-0 overflow-y-auto p-2 space-y-1 text-xs">
         {log.length === 0 ? (
           <p className="text-gray-500">No actions yet.</p>
         ) : (

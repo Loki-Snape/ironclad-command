@@ -15,3 +15,25 @@ body {
   min-height: 100vh;
   background-color: #0B0E14;
 }
+
+/* Scrollbars that stay invisible until the box is hovered */
+.scroll-hover {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.scroll-hover:hover {
+  scrollbar-color: rgba(0, 210, 255, 0.4) transparent;
+}
+.scroll-hover::-webkit-scrollbar {
+  width: 6px;
+}
+.scroll-hover::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scroll-hover::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 3px;
+}
+.scroll-hover:hover::-webkit-scrollbar-thumb {
+  background: rgba(0, 210, 255, 0.4);
+}
