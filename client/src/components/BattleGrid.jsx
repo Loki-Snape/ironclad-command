@@ -2,6 +2,9 @@ import { useState, useEffect, useRef } from 'react';
 import { socket } from '../socket';
 import Grave from './Grave';
 import UnitIcon from './UnitIcon';
+import PlayerCard from './PlayerCard';
+import UnitDetailsPanel from './UnitDetailsPanel';
+import MoveHistory from './MoveHistory';
 import { UNIT_META, getUnitMeta, getEffectiveStats } from '../config/unitMeta';
 
 const CELL = 44; // cell size in pixels
@@ -18,6 +21,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
   const [game, setGame] = useState(gameData.gameState);
   const [selectedUnit, setSelectedUnit] = useState(null);
   const [actionMode, setActionMode] = useState('all'); // 'all' | 'move' | 'attack' | 'ability'
+  const [log, setLog] = useState(gameData.log || []);
   const [opponentGone, setOpponentGone] = useState(
     gameData.opponentDisconnected ? { secondsLeft: gameData.opponentDisconnected.secondsLeft } : null
   );
@@ -153,6 +157,16 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
       socket.off('DRAW_OFFER_CANCELLED', onDrawOfferCancelled);
       socket.off('DRAW_OFFER_REJECTED', onDrawOfferRejected);
       clearTimeout(noticeTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const onLogEntry = ({ entry }) => {
+      setLog((prev) => (prev.some((e) => e.id === entry.id) ? prev : [...prev, entry].slice(-300)));
+    };
+    socket.on('LOG_ENTRY', onLogEntry);
+    return () => {
+      socket.off('LOG_ENTRY', onLogEntry);
     };
   }, []);
 
@@ -319,7 +333,13 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
   const youColor = youAreBlue ? '#00D2FF' : '#FF2E63';
   const youSideLabel = youAreBlue ? 'BLUE' : 'RED';
   const selectedInfo = selectedUnit ? game?.units?.find((u) => u.id === selectedUnit && u.hp > 0) : null;
-  const selectedStats = selectedInfo ? getEffectiveStats(selectedInfo) : null;
+  const p1 = game?.players?.p1;
+  const p2 = game?.players?.p2;
+  const aliveCount = (userId) => game.units.filter((u) => u.owner === userId && u.hp > 0).length;
+  const totalCount = (userId) => game.units.filter((u) => u.owner === userId).length;
+  const infoOf = (userId) => gameData.playerInfo?.[userId];
+  const boardHeight = gridSize * CELL + (gridSize - 1) * 2;
+  const selectedOwnerColor = selectedInfo && selectedInfo.owner === p1?.userId ? '#00D2FF' : '#FF2E63';
 
   return (
     <div className="p-4 bg-[#0B0E14] min-h-screen flex flex-col items-center">
@@ -334,7 +354,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
         </div>
       )}
       {/* HUD */}
-      <div className="w-full flex justify-between items-center mb-4 text-sm">
+      <div className="w-full max-w-4xl px-2 flex justify-between items-center mb-4 text-sm">
         {/* Left side: YOU ARE + Turn indicator */}
         <div className="flex items-center space-x-2">
           <div className="flex items-center space-x-1">
@@ -428,6 +448,39 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
         )}
       </div>
 
+      <div
+        className="w-full flex flex-col lg:flex-row items-center lg:items-start justify-center gap-4"
+        style={{ '--board-h': `${boardHeight}px` }}
+      >
+        {/* LEFT: BLUE card, unit details, RED card */}
+        <div className="order-2 lg:order-1 w-full max-w-md lg:w-56 lg:max-w-none shrink-0 flex flex-col gap-3 lg:h-[var(--board-h)]">
+          <PlayerCard
+            side="BLUE"
+            username={p1?.username}
+            isYou={currentUserId === p1?.userId}
+            isTurn={game?.turn === p1?.userId}
+            unitsAlive={aliveCount(p1?.userId)}
+            unitsTotal={totalCount(p1?.userId)}
+            elo={infoOf(p1?.userId)?.elo}
+            rank={infoOf(p1?.userId)?.rank}
+          />
+          <div className="flex-1 min-h-[14rem] lg:min-h-0">
+            <UnitDetailsPanel unit={selectedInfo} ownerColor={selectedOwnerColor} />
+          </div>
+          <PlayerCard
+            side="RED"
+            username={p2?.username}
+            isYou={currentUserId === p2?.userId}
+            isTurn={game?.turn === p2?.userId}
+            unitsAlive={aliveCount(p2?.userId)}
+            unitsTotal={totalCount(p2?.userId)}
+            elo={infoOf(p2?.userId)?.elo}
+            rank={infoOf(p2?.userId)?.rank}
+          />
+        </div>
+
+        {/* CENTER: board and action bar */}
+        <div className="order-1 lg:order-2 w-full lg:w-auto min-w-0 lg:shrink-0 flex flex-col items-center">
       {/* Grid */}
       <div className="w-full max-w-full overflow-x-auto pb-2">
         <div className="grid w-max mx-auto" style={{ gridTemplateColumns: `repeat(${gridSize}, ${CELL}px)`, gap: '2px' }}>
@@ -484,56 +537,12 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
       <p className="text-gray-500 text-xs mt-1">
         {actionMode === 'all' ? 'Showing all actions' : `Showing ${actionMode} only. Click ${actionMode.toUpperCase()} again to show all.`}
       </p>
+        </div>
 
-      <div className="w-full max-w-md mt-4 bg-[#1A202C] border border-cyan-500/20 rounded-lg p-3 min-h-[5.5rem]">
-        {selectedInfo ? (
-          <>
-            <div className="flex items-center gap-3">
-              <div
-                className="w-9 h-9 rounded-full flex items-center justify-center"
-                style={{ backgroundColor: selectedInfo.owner === game.players?.p1?.userId ? '#00D2FF' : '#FF2E63' }}
-              >
-                <UnitIcon type={selectedInfo.type} className="w-5 h-5 text-white" />
-              </div>
-              <div>
-                <p className="text-white font-bold leading-tight">{getUnitMeta(selectedInfo.type).label}</p>
-                <p className="text-gray-400 text-xs">{getUnitMeta(selectedInfo.type).role}</p>
-              </div>
-            </div>
-            <div className={`grid ${typeof selectedInfo.ammo === 'number' ? 'grid-cols-4' : 'grid-cols-3'} gap-2 text-center mt-3`}>
-              <div>
-                <p className="text-gray-400 text-xs">HP</p>
-                <p className="font-bold" style={{ color: healthBarColor(selectedInfo.hp / selectedInfo.maxHp) }}>
-                  {selectedInfo.hp} / {selectedInfo.maxHp}
-                </p>
-              </div>
-              <div>
-                <p className="text-gray-400 text-xs">ATTACK</p>
-                <p className="text-white font-bold">{selectedStats.atk}</p>
-              </div>
-              <div>
-                <p className="text-gray-400 text-xs">RANGE</p>
-                <p className="text-white font-bold">{selectedStats.range}</p>
-              </div>
-              {typeof selectedInfo.ammo === 'number' && (
-                <div>
-                  <p className="text-gray-400 text-xs">AMMO</p>
-                  <p className={selectedInfo.ammo <= 0 ? 'text-[#FF2E63] font-bold' : 'text-white font-bold'}>
-                    {selectedInfo.ammo} / {getUnitMeta(selectedInfo.type).maxAmmo}
-                  </p>
-                </div>
-              )}
-            </div>
-            {selectedStats.outOfAmmo && (
-              <p className="text-[#FF2E63] text-xs mt-2">Out of ammo: weak close-range attacks only.</p>
-            )}
-            {selectedInfo.firstMoveAvailable && (
-              <p className="text-[#00FF66] text-xs mt-2">First move can cover 2 tiles.</p>
-            )}
-          </>
-        ) : (
-          <p className="text-gray-500 text-sm">Select one of your mechs to see its stats.</p>
-        )}
+        {/* RIGHT: move history */}
+        <div className="order-3 w-full max-w-md lg:w-56 lg:max-w-none shrink-0 h-64 lg:h-[var(--board-h)]">
+          <MoveHistory log={log} players={game?.players} />
+        </div>
       </div>
 
       {/* Legend */}
