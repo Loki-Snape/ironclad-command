@@ -1,4 +1,4 @@
-const { getUnitConfig, getAttackProfile, isValidMove, absorbsAfterDamage, planAttackRedirect, getAbility, resolveHeal } = require('../config/units');
+const { getUnitConfig, getAttackProfile, isValidMove, absorbsAfterDamage, planAttackRedirect, getAbility, resolveHeal, resolveDetonation, planBlastAbsorption } = require('../config/units');
 
 // Pure game actions shared by sockets and bots. They change `game` and never emit.
 // Return null if the action is rejected, else { logs, winnerId?, loserId? }.
@@ -99,4 +99,72 @@ function applyEndTurn(game, userId) {
   return true;
 }
 
-module.exports = { applyMove, applyAttack, applyHeal, applyEndTurn };
+// Returns null, { error }, { needsChoice } (nothing changed yet) or { logs, winnerId?, loserId?, draw? }.
+function applyDetonate(game, userId, { unitId, target }) {
+  if (game.turn !== userId) return null;
+  const unit = game.units.find(u => u.id === unitId && u.owner === userId);
+  if (!unit || unit.hp <= 0) return null;
+  const ability = getAbility(unit.type, 'detonate');
+  if (!ability) return { error: 'not_implemented' };
+  if (!target || !Number.isInteger(target.x) || !Number.isInteger(target.y)) return { error: 'bad_target' };
+  if (game.actionPoints < ability.cost) return { error: 'not_enough_ap' };
+  const result = resolveDetonation(unit, target.x, target.y, game.units, game.gridSize);
+  if (!result.ok) return { error: result.reason };
+  const plan = planBlastAbsorption(game.units, unit, result.hits, null);
+  if (plan.needsChoice) return { needsChoice: { unit, result, plan, cost: ability.cost } };
+  return finishDetonation(game, unit, result, plan, ability.cost);
+}
+
+// Applies a fully decided detonation: moves the bomber, damages units and reports the outcome.
+function finishDetonation(game, unit, result, plan, cost) {
+  const blastFrom = { x: unit.x, y: unit.y };
+  unit.x = result.blastX;
+  unit.y = result.blastY;
+  const protector = plan.protectorId ? game.units.find(u => u.id === plan.protectorId) : null;
+  let remaining = protector ? plan.protectorAbsorbsAfter + plan.absorbedIds.length : 0;
+  if (protector) {
+    protector.absorbsLeft = plan.protectorAbsorbsAfter;
+    if (plan.protectorDies) protector.hp = 0;
+  }
+  const victims = [];
+  for (const hit of plan.appliedHits) {
+    const victim = game.units.find(u => u.id === hit.unitId);
+    victim.hp = hit.hpAfter;
+    if (typeof victim.absorbsLeft === 'number') victim.absorbsLeft = absorbsAfterDamage(victim);
+    victims.push({ victim, hit });
+  }
+  unit.hp = 0;
+  game.actionPoints -= cost;
+  game.actionsThisTurn += 1;
+  if (plan.appliedHits.length > 0) game.damageThisTurn = true;
+  const logs = [{ type: 'detonate', owner: unit.owner, unitId: unit.id, unitType: unit.type, from: blastFrom, to: { x: result.blastX, y: result.blastY } }];
+  for (const id of plan.absorbedIds) {
+    const absorbedUnit = game.units.find(u => u.id === id);
+    remaining -= 1;
+    logs.push({ type: 'absorb', owner: protector.owner, protectorId: protector.id, protectorType: protector.type, attackerId: unit.id, attackerType: unit.type, attackerOwner: unit.owner, targetId: absorbedUnit.id, targetType: absorbedUnit.type, absorbsLeft: remaining });
+  }
+  for (const { victim, hit } of victims) {
+    logs.push({ type: 'blast_hit', unitId: victim.id, unitType: victim.type, owner: victim.owner, enemy: hit.enemy, damage: hit.damage, hpBefore: hit.hpBefore, hpAfter: hit.hpAfter });
+  }
+  for (const { victim } of victims) {
+    if (victim.hp <= 0) logs.push({ type: 'destroyed', unitId: victim.id, unitType: victim.type, owner: victim.owner });
+  }
+  if (protector && protector.hp <= 0 && !victims.some(({ victim }) => victim.id === protector.id)) {
+    logs.push({ type: 'destroyed', unitId: protector.id, unitType: protector.type, owner: protector.owner });
+  }
+  logs.push({ type: 'destroyed', unitId: unit.id, unitType: unit.type, owner: unit.owner });
+  const out = { logs };
+  const p1Id = game.players.p1.userId;
+  const p2Id = game.players.p2.userId;
+  const p1Alive = game.units.some(u => u.owner === p1Id && u.hp > 0);
+  const p2Alive = game.units.some(u => u.owner === p2Id && u.hp > 0);
+  if (!p1Alive && !p2Alive) {
+    out.draw = 'mutual_destruction';
+  } else if (!p1Alive || !p2Alive) {
+    out.winnerId = p1Alive ? p1Id : p2Id;
+    out.loserId = p1Alive ? p2Id : p1Id;
+  }
+  return out;
+}
+
+module.exports = { applyMove, applyAttack, applyHeal, applyEndTurn, applyDetonate, finishDetonation };

@@ -1,5 +1,5 @@
-const { createUnit } = require('./config/units');
-const { applyMove, applyAttack, applyHeal, applyEndTurn } = require('./engine/actions');
+const { createUnit, planBlastAbsorption } = require('./config/units');
+const { applyMove, applyAttack, applyHeal, applyEndTurn, applyDetonate, finishDetonation } = require('./engine/actions');
 
 let passed = 0;
 let failed = 0;
@@ -38,6 +38,25 @@ r = applyHeal(g, 1, { unitId: 'd', target: { x: 0, y: 1 } });
 check('7. A second heal is rejected for AP', !!r && r.error === 'not_enough_ap');
 check('8. End turn passes the turn and updates counters', applyEndTurn(g, 1) === true && g.turn === 2 && g.actionPoints === 3 && g.idleTurns === 0 && g.turnsSinceDamage === 1);
 check('9. End turn out of turn is ignored', applyEndTurn(g, 1) === false && g.turn === 2);
+
+const boom = { unitId: 's', target: { x: 5, y: 5 } };
+g = makeGame([unit('SuicideBomber', 's', 1, 5, 5), unit('Assault', 'a', 1, 0, 0), unit('Assault', 'b', 2, 5, 6)]);
+r = applyDetonate(g, 1, boom);
+check('10. A blast can win the match', !!r && r.winnerId === 1 && g.units[0].hp === 0 && g.units[2].hp === 0 && g.actionPoints === 0);
+
+g = makeGame([unit('SuicideBomber', 's', 1, 5, 5), unit('Assault', 'b', 2, 5, 6)]);
+r = applyDetonate(g, 1, boom);
+check('11. Wiping both squads is a draw', !!r && r.draw === 'mutual_destruction' && r.winnerId === undefined);
+
+g = makeGame([unit('SuicideBomber', 's', 1, 5, 5), unit('Assault', 'x', 1, 0, 0), unit('Support', 'c', 2, 4, 5), unit('Assault', 'd', 2, 6, 5), unit('Protector', 'p', 2, 9, 9)]);
+g.units[4].absorbsLeft = 1;
+r = applyDetonate(g, 1, boom);
+check('12. A choice is needed and nothing changes yet', !!r && !!r.needsChoice && g.units[0].hp === 50 && g.actionPoints === 3);
+
+const pending = r.needsChoice;
+const plan = planBlastAbsorption(g.units, pending.unit, pending.result.hits, ['d']);
+r = finishDetonation(g, pending.unit, pending.result, plan, pending.cost);
+check('13. The chosen unit is shielded', g.units[3].hp === 100 && g.units[2].hp === 0 && g.units[4].hp === 0 && r.winnerId === undefined);
 
 console.log('Summary: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed > 0 ? 1 : 0);

@@ -1,7 +1,7 @@
 const { calculateElo } = require('../utils/elo');
 const pool = require('../config/db');
-const { createUnit, DEFAULT_SQUAD, validateDeck, getAbility, getThreatRange, resolveDetonation, hasHealTarget, absorbsAfterDamage, planBlastAbsorption } = require('../config/units');
-const { applyMove, applyAttack, applyHeal, applyEndTurn } = require('../engine/actions');
+const { createUnit, DEFAULT_SQUAD, validateDeck, getAbility, getThreatRange, hasHealTarget, planBlastAbsorption } = require('../config/units');
+const { applyMove, applyAttack, applyHeal, applyEndTurn, applyDetonate, finishDetonation } = require('../engine/actions');
 
 let matchmakingQueue = [];
 const pendingTosses = {};
@@ -281,19 +281,18 @@ function initGameSockets(io) {
         publishAction(io, roomId, game, healResult);
         return;
       }
-      const result = resolveDetonation(unit, target.x, target.y, game.units, GRID_SIZE);
-      if (!result.ok) {
-        socket.emit('ABILITY_REJECTED', { unitId, abilityId, reason: result.reason });
+      const blast = applyDetonate(game, socket.userId, { unitId, target });
+      if (!blast) return;
+      if (blast.error) {
+        socket.emit('ABILITY_REJECTED', { unitId, abilityId, reason: blast.error });
         return;
       }
-      // An enemy Protector absorbs hits on its teammates. If it has fewer absorptions left than there are hits,
-      // its owner chooses which units it shields.
-      const plan = planBlastAbsorption(game.units, unit, result.hits, null);
-      if (plan.needsChoice) {
-        requestAbsorbChoice(io, roomId, game, unit, result, plan, ability.cost);
+      if (blast.needsChoice) {
+        const { unit: bomber, result, plan, cost } = blast.needsChoice;
+        requestAbsorbChoice(io, roomId, game, bomber, result, plan, cost);
         return;
       }
-      applyDetonation(io, roomId, game, unit, result, plan, ability.cost);
+      publishAction(io, roomId, game, blast);
     });
 
     socket.on('CHOOSE_ABSORB', ({ roomId, unitIds } = {}) => {
@@ -557,64 +556,17 @@ function finishAbsorbChoice(io, roomId, plan, auto) {
   const bomber = game.units.find((u) => u.id === pending.bomberId);
   clearPendingChoice(roomId);
   io.to(roomId).emit('ABSORB_CHOICE_RESOLVED', { roomId, defenderId: pending.defenderId, absorbedIds: plan.absorbedIds, auto });
-  applyDetonation(io, roomId, game, bomber, pending.result, plan, pending.cost);
-}
-
-// Applies a fully decided detonation: moves the bomber, damages units, writes the log and ends the match if needed.
-function applyDetonation(io, roomId, game, unit, result, plan, cost) {
-  const blastFrom = { x: unit.x, y: unit.y };
-  unit.x = result.blastX;
-  unit.y = result.blastY;
-  const protector = plan.protectorId ? game.units.find(u => u.id === plan.protectorId) : null;
-  let remaining = protector ? plan.protectorAbsorbsAfter + plan.absorbedIds.length : 0;
-  if (protector) {
-    protector.absorbsLeft = plan.protectorAbsorbsAfter;
-    if (plan.protectorDies) protector.hp = 0;
-  }
-  const victims = [];
-  for (const hit of plan.appliedHits) {
-    const victim = game.units.find(u => u.id === hit.unitId);
-    victim.hp = hit.hpAfter;
-    if (typeof victim.absorbsLeft === 'number') victim.absorbsLeft = absorbsAfterDamage(victim);
-    victims.push({ victim, hit });
-  }
-  unit.hp = 0;
-  game.actionPoints -= cost;
-  game.actionsThisTurn += 1;
-  if (plan.appliedHits.length > 0) game.damageThisTurn = true;
-  io.to(roomId).emit('STATE_UPDATED', game);
-  addLog(io, roomId, { type: 'detonate', owner: unit.owner, unitId: unit.id, unitType: unit.type, from: blastFrom, to: { x: result.blastX, y: result.blastY } });
-  for (const id of plan.absorbedIds) {
-    const absorbedUnit = game.units.find(u => u.id === id);
-    remaining -= 1;
-    addLog(io, roomId, { type: 'absorb', owner: protector.owner, protectorId: protector.id, protectorType: protector.type, attackerId: unit.id, attackerType: unit.type, attackerOwner: unit.owner, targetId: absorbedUnit.id, targetType: absorbedUnit.type, absorbsLeft: remaining });
-  }
-  for (const { victim, hit } of victims) {
-    addLog(io, roomId, { type: 'blast_hit', unitId: victim.id, unitType: victim.type, owner: victim.owner, enemy: hit.enemy, damage: hit.damage, hpBefore: hit.hpBefore, hpAfter: hit.hpAfter });
-  }
-  for (const { victim } of victims) {
-    if (victim.hp <= 0) addLog(io, roomId, { type: 'destroyed', unitId: victim.id, unitType: victim.type, owner: victim.owner });
-  }
-  if (protector && protector.hp <= 0 && !victims.some(({ victim }) => victim.id === protector.id)) {
-    addLog(io, roomId, { type: 'destroyed', unitId: protector.id, unitType: protector.type, owner: protector.owner });
-  }
-  addLog(io, roomId, { type: 'destroyed', unitId: unit.id, unitType: unit.type, owner: unit.owner });
-  const p1Alive = game.units.some(u => u.owner === game.players.p1.userId && u.hp > 0);
-  const p2Alive = game.units.some(u => u.owner === game.players.p2.userId && u.hp > 0);
-  if (!p1Alive && !p2Alive) {
-    console.log('Draw (mutual_destruction) in room', roomId);
-    endGameDraw(io, roomId, game, 'mutual_destruction');
-  } else if (!p1Alive || !p2Alive) {
-    const winnerId = p1Alive ? game.players.p1.userId : game.players.p2.userId;
-    const loserId = p1Alive ? game.players.p2.userId : game.players.p1.userId;
-    endGame(io, roomId, game, winnerId, loserId);
-  }
+  publishAction(io, roomId, game, finishDetonation(game, bomber, pending.result, plan, pending.cost));
 }
 
 function publishAction(io, roomId, game, result) {
   io.to(roomId).emit('STATE_UPDATED', game);
   for (const entry of result.logs) addLog(io, roomId, entry);
   if (result.winnerId !== undefined) endGame(io, roomId, game, result.winnerId, result.loserId);
+  if (result.draw) {
+    console.log('Draw (' + result.draw + ') in room', roomId);
+    endGameDraw(io, roomId, game, result.draw);
+  }
 }
 
 function addLog(io, roomId, entry) {
