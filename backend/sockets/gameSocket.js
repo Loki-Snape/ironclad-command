@@ -4,6 +4,11 @@ const pool = require('../config/db');
 let matchmakingQueue = [];
 const pendingTosses = {};
 const activeGames = {};
+const userRooms = {};        // userId -> roomId (set when paired, cleared when the match ends or is cancelled)
+const userSockets = {};      // userId -> latest socket.id
+const disconnectTimers = {}; // roomId -> { [userId]: Timeout }. NEVER store timers inside the game object, because STATE_UPDATED serializes the game and Timeout objects are circular.
+const endingRooms = new Set();
+const GRACE_SECONDS = parseInt(process.env.DISCONNECT_GRACE_SECONDS, 10) || 45;
 
 function initGameSockets(io) {
   io.on('connection', (socket) => {
@@ -12,6 +17,7 @@ function initGameSockets(io) {
     socket.on('FIND_MATCH', ({ userId, username }) => {
       socket.userId = userId;
       socket.username = username;
+      userSockets[userId] = socket.id;
 
       matchmakingQueue = matchmakingQueue.filter(p => {
         const stillConnected = io.sockets.sockets.get(p.socketId);
@@ -24,6 +30,7 @@ function initGameSockets(io) {
         const p1 = matchmakingQueue.shift();
         const p2 = matchmakingQueue.shift();
         const roomId = `room_${p1.userId}_${p2.userId}_${Date.now()}`;
+        userRooms[p1.userId] = roomId; userRooms[p2.userId] = roomId;
 
         const ioP1 = io.sockets.sockets.get(p1.socketId);
         const ioP2 = io.sockets.sockets.get(p2.socketId);
@@ -52,6 +59,10 @@ function initGameSockets(io) {
         });
         console.log('Toss started for room:', roomId);
       }
+    });
+
+    socket.on('CANCEL_MATCH', () => {
+      matchmakingQueue = matchmakingQueue.filter(p => p.socketId !== socket.id);
     });
 
     socket.on('SUBMIT_GUESS', ({ roomId, guess }) => {
@@ -90,6 +101,7 @@ function initGameSockets(io) {
         delete pendingTosses[roomId];
 
         setTimeout(() => {
+          if (!activeGames[roomId]) return;
           io.to(roomId).emit('GAME_STARTED', { roomId, gameState: activeGames[roomId] });
         }, 3000);
       }
@@ -143,11 +155,67 @@ function initGameSockets(io) {
     socket.on('disconnect', () => {
       matchmakingQueue = matchmakingQueue.filter(p => p.socketId !== socket.id);
       console.log('Socket disconnected:', socket.id);
+
+      const userId = socket.userId;
+      if (userId === undefined) return;
+      if (userSockets[userId] !== socket.id) return; // a newer socket exists for this user
+      const roomId = userRooms[userId];
+      if (!roomId) return;
+
+      // Case A: disconnect during the toss -> cancel, no ELO change
+      const toss = pendingTosses[roomId];
+      if (toss) {
+        io.to(roomId).emit('MATCH_CANCELLED', { reason: 'opponent_left_toss' });
+        delete pendingTosses[roomId];
+        delete userRooms[toss.players.p1.userId];
+        delete userRooms[toss.players.p2.userId];
+        console.log('Toss cancelled (disconnect) for room:', roomId);
+        return;
+      }
+
+      // Case B: disconnect mid-game -> grace period
+      const game = activeGames[roomId];
+      if (!game) return;
+      if (!disconnectTimers[roomId]) disconnectTimers[roomId] = {};
+      if (disconnectTimers[roomId][userId]) return;
+
+      const otherId = game.players.p1.userId === userId ? game.players.p2.userId : game.players.p1.userId;
+
+      // Both players gone -> cancel, no ELO change
+      if (disconnectTimers[roomId][otherId]) {
+        clearDisconnectTimers(roomId);
+        delete activeGames[roomId];
+        delete userRooms[userId];
+        delete userRooms[otherId];
+        io.to(roomId).emit('MATCH_CANCELLED', { reason: 'both_disconnected' });
+        console.log('Match cancelled (both disconnected):', roomId);
+        return;
+      }
+
+      io.to(roomId).emit('OPPONENT_DISCONNECTED', { userId, secondsLeft: GRACE_SECONDS });
+      console.log('Grace timer started for user', userId, 'in', roomId);
+      disconnectTimers[roomId][userId] = setTimeout(() => {
+        const g = activeGames[roomId];
+        if (!g) return;
+        console.log('Forfeit: user', userId, 'did not return, room', roomId);
+        endGame(io, roomId, g, otherId, userId, 'forfeit');
+      }, GRACE_SECONDS * 1000);
     });
   });
 }
 
-async function endGame(io, roomId, game, winnerId, loserId) {
+function clearDisconnectTimers(roomId) {
+  const t = disconnectTimers[roomId];
+  if (t) {
+    Object.values(t).forEach(clearTimeout);
+    delete disconnectTimers[roomId];
+  }
+}
+
+async function endGame(io, roomId, game, winnerId, loserId, reason = 'normal') {
+  if (endingRooms.has(roomId)) return;
+  endingRooms.add(roomId);
+  clearDisconnectTimers(roomId);
   try {
     const p1Result = await pool.query('SELECT elo_rating FROM users WHERE id = $1', [game.players.p1.userId]);
     const p2Result = await pool.query('SELECT elo_rating FROM users WHERE id = $1', [game.players.p2.userId]);
@@ -171,11 +239,16 @@ async function endGame(io, roomId, game, winnerId, loserId) {
     io.to(roomId).emit('GAME_OVER', {
       winnerId,
       loserId,
+      reason,
       eloChanges: { p1: eloResult.changeA, p2: eloResult.changeB }
     });
     delete activeGames[roomId];
+    delete userRooms[game.players.p1.userId];
+    delete userRooms[game.players.p2.userId];
   } catch (error) {
     console.error('Error ending game:', error);
+  } finally {
+    endingRooms.delete(roomId);
   }
 }
 
