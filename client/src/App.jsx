@@ -6,6 +6,8 @@ import TossScreen from './components/TossScreen';
 import BattleGrid from './components/BattleGrid';
 import LeaderboardScreen from './components/LeaderboardScreen';
 import ProfileScreen from './components/ProfileScreen';
+import LiveGamesScreen from './components/LiveGamesScreen';
+import SpectatorScreen from './components/SpectatorScreen';
 import { checkSession, logout } from './api/auth';
 import { socket } from './socket';
 
@@ -35,6 +37,9 @@ function App() {
   const [notice, setNotice] = useState(null);   // { title, message } for the 'notice' screen
   const [battleKey, setBattleKey] = useState(0);
   const userIdRef = useRef(null);
+  const [watchRoomId, setWatchRoomId] = useState(null);
+  const watchingRef = useRef(false);
+  useEffect(() => { watchingRef.current = screen === 'watch'; }, [screen]);
   const refreshUser = () => { checkSession().then((u) => { if (u) setUser(u); }).catch(() => {}); };
 
   useEffect(() => {
@@ -73,6 +78,7 @@ function App() {
       setScreen('notice');
     };
     const onMatchCancelled = ({ reason }) => {
+      if (watchingRef.current) return;
       clearRoom();
       setGameData(null);
       setTossData(null);
@@ -340,6 +346,19 @@ function App() {
     );
   }
 
+  if (screen === 'live') {
+    return (
+      <LiveGamesScreen
+        onWatch={(roomId) => { setWatchRoomId(roomId); setScreen('watch'); }}
+        onBack={() => setScreen('home')}
+      />
+    );
+  }
+
+  if (screen === 'watch' && watchRoomId) {
+    return <SpectatorScreen key={watchRoomId} roomId={watchRoomId} onBack={() => setScreen('live')} />;
+  }
+
   if (screen === 'profile') {
     return (
       <ProfileScreen
@@ -354,6 +373,7 @@ function App() {
       user={user}
       onFindMatch={() => { setPractice(false); setScreen('matchmaking'); }}
       onPlayBots={() => { setPractice(true); setScreen('matchmaking'); }}
+      onWatchLive={() => setScreen('live')}
       onViewLeaderboard={() => setScreen('leaderboard')}
       onViewProfile={() => setScreen('profile')}
       onLogout={handleLogout}

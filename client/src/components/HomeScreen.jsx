@@ -1,6 +1,6 @@
 import React from 'react';
 
-function HomeScreen({ user, onFindMatch, onPlayBots, onViewLeaderboard, onViewProfile, onLogout }) {
+function HomeScreen({ user, onFindMatch, onPlayBots, onWatchLive, onViewLeaderboard, onViewProfile, onLogout }) {
   return (
     <div className="min-h-screen bg-[#0B0E14] flex flex-col items-center justify-center text-center">
       {/* Fixed Logout button */}
@@ -36,6 +36,13 @@ function HomeScreen({ user, onFindMatch, onPlayBots, onViewLeaderboard, onViewPr
            onClick={onPlayBots}
          >
            PLAY WITH BOTS
+         </button>
+
+         <button
+           className="w-full bg-[#1A202C] border border-[#FFB800]/40 text-[#FFB800] px-6 py-2.5 rounded hover:bg-[#252b3d] transition"
+           onClick={onWatchLive}
+         >
+           WATCH LIVE
          </button>
 
          <button
