@@ -404,9 +404,9 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
         </div>
       )}
       {/* HUD */}
-      <div className="w-full max-w-4xl px-2 flex justify-between items-center mb-2 text-sm flex-wrap gap-2">
+      <div className="w-full max-w-4xl px-2 mb-2 text-sm flex flex-col items-center gap-2 md:grid md:grid-cols-[1fr_auto_1fr]">
         {/* Left side: YOU ARE + Turn indicator */}
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center space-x-2 md:justify-self-start">
           <div className="flex items-center space-x-1">
             <div className="w-4 h-4 rounded-full" style={{ backgroundColor: youColor }} />
             <span className="text-xs" style={{ color: youColor }}>{`YOU: ${youSideLabel}`}</span>
@@ -420,7 +420,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
           Action Points: {game?.actionPoints ?? 0} / 3
         </div>
         {/* Match buttons */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 md:justify-self-end">
           <button
             className={`bg-[#1A202C] border border-cyan-500/20 text-[#00D2FF] px-3 py-1 rounded ${drawOffer !== null ? 'opacity-40 cursor-not-allowed' : ''}`}
             disabled={drawOffer !== null}

@@ -11,6 +11,7 @@ import SpectatorScreen from './components/SpectatorScreen';
 import HowToPlayScreen from './components/HowToPlayScreen';
 import AlmanacScreen from './components/AlmanacScreen';
 import FeedbackScreen from './components/FeedbackScreen';
+import BotLevelScreen from './components/BotLevelScreen';
 import CreatorScreen from './components/CreatorScreen';
 import { checkSession, logout } from './api/auth';
 import { socket } from './socket';
@@ -34,6 +35,7 @@ function App() {
   const [checkingSession, setCheckingSession] = useState(true);
   const [screen, setScreen] = useState('home');
   const [practice, setPractice] = useState(false);  // true while playing with bots
+  const [botLevel, setBotLevel] = useState('Tuk-Tuk');
   const [tossData, setTossData] = useState(null);
   const [gameData, setGameData] = useState(null);
   const [gameResult, setGameResult] = useState(null);
@@ -72,6 +74,7 @@ function App() {
     const onRejoined = (payload) => {
       saveRoom(payload.roomId);
       setPractice(!!payload.gameState.practice);
+      if (payload.gameState.practice) setBotLevel(payload.gameState.players.p2.username);
       setGameData({ roomId: payload.roomId, gameState: payload.gameState, opponentDisconnected: payload.opponentDisconnected, pendingDrawOffer: payload.pendingDrawOffer, log: payload.log || [], playerInfo: payload.playerInfo || {}, pendingChoice: payload.pendingChoice });
       setBattleKey((k) => k + 1);
       setShowHelp(false);
@@ -353,6 +356,7 @@ function App() {
       <MatchmakingScreen
         user={user}
         practice={practice}
+        level={botLevel}
         onTossStart={(data) => { setTossData(data); setScreen('toss'); }}
         onCancel={handleCancelSearch}
       />
@@ -381,6 +385,15 @@ function App() {
     return <SpectatorScreen key={watchRoomId} roomId={watchRoomId} onBack={() => setScreen('live')} />;
   }
 
+  if (screen === 'levels') {
+    return (
+      <BotLevelScreen
+        onPick={(name) => { setBotLevel(name); setPractice(true); setScreen('matchmaking'); }}
+        onBack={() => setScreen('home')}
+      />
+    );
+  }
+
   if (screen === 'feedback') {
     return <FeedbackScreen onBack={() => setScreen('home')} />;
   }
@@ -398,7 +411,7 @@ function App() {
     <HomeScreen
       user={user}
       onFindMatch={() => { setPractice(false); setScreen('matchmaking'); }}
-      onPlayBots={() => { setPractice(true); setScreen('matchmaking'); }}
+      onPlayBots={() => setScreen('levels')}
       onWatchLive={() => setScreen('live')}
       onHowToPlay={() => setShowHelp(true)}
       onAlmanac={() => setShowAlmanac(true)}

@@ -3,7 +3,7 @@ import { socket } from '../socket';
 
 const formatTime = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
-export default function MatchmakingScreen({ user, practice, onTossStart, onCancel }) {
+export default function MatchmakingScreen({ user, practice, level, onTossStart, onCancel }) {
   // Only an estimate for show, picked once per search. It does not affect matchmaking.
   const [expected] = useState(() => 15 + Math.floor(Math.random() * 31));
   const [elapsed, setElapsed] = useState(0);
@@ -18,7 +18,7 @@ export default function MatchmakingScreen({ user, practice, onTossStart, onCance
     if (!socket.connected) {
       socket.connect();
     }
-    socket.emit(practice ? 'PLAY_BOT' : 'FIND_MATCH', { userId: user.id, username: user.username });
+    socket.emit(practice ? 'PLAY_BOT' : 'FIND_MATCH', { userId: user.id, username: user.username, level });
 
     const handleTossStart = (data) => {
       onTossStart(data);
@@ -29,13 +29,13 @@ export default function MatchmakingScreen({ user, practice, onTossStart, onCance
       socket.off('TOSS_START', handleTossStart);
       socket.emit('CANCEL_MATCH', { userId: user.id });
     };
-  }, [user, practice, onTossStart]);
+  }, [user, practice, level, onTossStart]);
 
   return (
     <div className="min-h-screen bg-[#0B0E14] flex flex-col items-center justify-center space-y-6">
       <h1 className="text-4xl font-bold text-[#00D2FF]">IRONCLAD COMMAND</h1>
       <div className="text-[#FFB800] animate-pulse text-lg">
-        {practice ? 'Starting practice match...' : 'Searching for opponent...'}
+        {practice ? `Starting match against ${level}...` : 'Searching for opponent...'}
       </div>
       <div className="text-white">
         {user.username} (ELO: {user.elo_rating})
