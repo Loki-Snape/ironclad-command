@@ -1,6 +1,6 @@
 const { calculateElo } = require('../utils/elo');
 const pool = require('../config/db');
-const { createUnit, getUnitConfig, DEFAULT_SQUAD, getAttackProfile, isValidMove, getAbility, getThreatRange, resolveDetonation, resolveHeal, hasHealTarget } = require('../config/units');
+const { createUnit, getUnitConfig, DEFAULT_SQUAD, getAttackProfile, isValidMove, getAbility, getThreatRange, resolveDetonation, resolveHeal, hasHealTarget, absorbsAfterDamage, planAttackRedirect, planBlastAbsorption } = require('../config/units');
 
 let matchmakingQueue = [];
 const pendingTosses = {};
@@ -170,8 +170,25 @@ function initGameSockets(io) {
       const profile = getAttackProfile(attacker);
       const dist = Math.abs(attacker.x - target.x) + Math.abs(attacker.y - target.y);
       if (dist > profile.range) return;
+      const redirect = planAttackRedirect(game.units, attacker, target);
+      if (redirect.redirected) {
+        // An enemy Protector absorbs this attack: no damage, but the attacker still pays AP and ammo.
+        const protector = game.units.find(u => u.id === redirect.protectorId);
+        if (typeof attacker.ammo === 'number' && attacker.ammo > 0) attacker.ammo -= 1;
+        game.actionPoints -= attackCost;
+        game.actionsThisTurn += 1;
+        protector.absorbsLeft = redirect.absorbsAfter;
+        if (redirect.protectorDies) protector.hp = 0;
+        io.to(roomId).emit('STATE_UPDATED', game);
+        addLog(io, roomId, { type: 'absorb', owner: protector.owner, protectorId: protector.id, protectorType: protector.type, attackerId: attacker.id, attackerType: attacker.type, attackerOwner: attacker.owner, targetId: target.id, targetType: target.type, absorbsLeft: protector.absorbsLeft });
+        if (redirect.protectorDies) {
+          addLog(io, roomId, { type: 'destroyed', unitId: protector.id, unitType: protector.type, owner: protector.owner });
+        }
+        return;
+      }
       const hpBefore = target.hp;
       target.hp = Math.max(0, target.hp - profile.atk);
+      if (typeof target.absorbsLeft === 'number') target.absorbsLeft = absorbsAfterDamage(target);
       if (typeof attacker.ammo === 'number' && attacker.ammo > 0) attacker.ammo -= 1;
       game.actionPoints -= attackCost;
       game.actionsThisTurn += 1;
@@ -325,26 +342,47 @@ function initGameSockets(io) {
         socket.emit('ABILITY_REJECTED', { unitId, abilityId, reason: result.reason });
         return;
       }
+      // An enemy Protector absorbs hits on its teammates. If it has fewer absorptions left than there are hits,
+      // the server chooses for now (most damaged units first).
+      let plan = planBlastAbsorption(game.units, unit, result.hits, null);
+      if (plan.needsChoice) {
+        plan = planBlastAbsorption(game.units, unit, result.hits, autoAbsorbChoice(game.units, plan));
+      }
       const blastFrom = { x: unit.x, y: unit.y };
       unit.x = result.blastX;
       unit.y = result.blastY;
+      const protector = plan.protectorId ? game.units.find(u => u.id === plan.protectorId) : null;
+      let remaining = protector ? plan.protectorAbsorbsAfter + plan.absorbedIds.length : 0;
+      if (protector) {
+        protector.absorbsLeft = plan.protectorAbsorbsAfter;
+        if (plan.protectorDies) protector.hp = 0;
+      }
       const victims = [];
-      for (const hit of result.hits) {
+      for (const hit of plan.appliedHits) {
         const victim = game.units.find(u => u.id === hit.unitId);
         victim.hp = hit.hpAfter;
+        if (typeof victim.absorbsLeft === 'number') victim.absorbsLeft = absorbsAfterDamage(victim);
         victims.push({ victim, hit });
       }
       unit.hp = 0;
       game.actionPoints -= ability.cost;
       game.actionsThisTurn += 1;
-      if (result.hits.length > 0) game.damageThisTurn = true;
+      if (plan.appliedHits.length > 0) game.damageThisTurn = true;
       io.to(roomId).emit('STATE_UPDATED', game);
       addLog(io, roomId, { type: 'detonate', owner: unit.owner, unitId: unit.id, unitType: unit.type, from: blastFrom, to: { x: result.blastX, y: result.blastY } });
+      for (const id of plan.absorbedIds) {
+        const absorbedUnit = game.units.find(u => u.id === id);
+        remaining -= 1;
+        addLog(io, roomId, { type: 'absorb', owner: protector.owner, protectorId: protector.id, protectorType: protector.type, attackerId: unit.id, attackerType: unit.type, attackerOwner: unit.owner, targetId: absorbedUnit.id, targetType: absorbedUnit.type, absorbsLeft: remaining });
+      }
       for (const { victim, hit } of victims) {
         addLog(io, roomId, { type: 'blast_hit', unitId: victim.id, unitType: victim.type, owner: victim.owner, enemy: hit.enemy, damage: hit.damage, hpBefore: hit.hpBefore, hpAfter: hit.hpAfter });
       }
       for (const { victim } of victims) {
         if (victim.hp <= 0) addLog(io, roomId, { type: 'destroyed', unitId: victim.id, unitType: victim.type, owner: victim.owner });
+      }
+      if (protector && protector.hp <= 0 && !victims.some(({ victim }) => victim.id === protector.id)) {
+        addLog(io, roomId, { type: 'destroyed', unitId: protector.id, unitType: protector.type, owner: protector.owner });
       }
       addLog(io, roomId, { type: 'destroyed', unitId: unit.id, unitType: unit.type, owner: unit.owner });
       const p1Alive = game.units.some(u => u.owner === game.players.p1.userId && u.hp > 0);
@@ -381,6 +419,7 @@ function initGameSockets(io) {
           if (typeof u.ammo === 'number') unit.ammo = u.ammo;
           if (typeof u.healsLeft === 'number') unit.healsLeft = u.healsLeft;
           if (u.revive && typeof u.revive === 'object') unit.revive = u.revive;
+          if (typeof u.absorbsLeft === 'number') unit.absorbsLeft = u.absorbsLeft;
           return unit;
         });
       } catch (error) {
@@ -516,6 +555,16 @@ async function loadPlayerInfo(roomId, userIds) {
   } catch (error) {
     console.error('loadPlayerInfo error:', error);
   }
+}
+
+// When an enemy Protector has fewer absorptions left than there are hits to absorb, this picks which hits get absorbed:
+// the most damaged units (lowest HP) first. `plan` is a planBlastAbsorption result with needsChoice: true.
+function autoAbsorbChoice(units, plan) {
+  return plan.options
+    .map((id) => units.find((u) => u.id === id))
+    .sort((a, b) => a.hp - b.hp)
+    .slice(0, plan.count)
+    .map((u) => u.id);
 }
 
 function addLog(io, roomId, entry) {
