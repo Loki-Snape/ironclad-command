@@ -256,7 +256,7 @@ router.get('/profile/:userId', async (req, res) => {
   }
 });
 
-// GET /profile/:userId/history - last 20 matches, newest first
+// GET /profile/:userId/history - last 10 matches, newest first
 router.get('/profile/:userId/history', async (req, res) => {
   try {
     const userId = Number(req.params.userId);
@@ -265,6 +265,7 @@ router.get('/profile/:userId/history', async (req, res) => {
     }
     const result = await pool.query(
       `SELECT m.id, m.winner_id, o.username AS opponent,
+         EXISTS (SELECT 1 FROM match_replays r WHERE r.match_id = m.id) AS has_replay,
          m.played_at AT TIME ZONE current_setting('TimeZone') AS played_at,
          CASE WHEN m.player1_id = $1 THEN m.p1_elo_before ELSE m.p2_elo_before END AS elo_before,
          CASE WHEN m.player1_id = $1 THEN m.p1_elo_change ELSE m.p2_elo_change END AS elo_change
@@ -272,7 +273,7 @@ router.get('/profile/:userId/history', async (req, res) => {
        LEFT JOIN users o ON o.id = CASE WHEN m.player1_id = $1 THEN m.player2_id ELSE m.player1_id END
        WHERE m.player1_id = $1 OR m.player2_id = $1
        ORDER BY m.played_at DESC, m.id DESC
-       LIMIT 20`,
+       LIMIT 10`,
       [userId]
     );
     const matches = result.rows.map((row) => {
@@ -285,13 +286,35 @@ router.get('/profile/:userId/history', async (req, res) => {
         opponent: row.opponent,
         result: outcome,
         eloChange: row.elo_change,
-        eloAfter: row.elo_before + row.elo_change
+        eloAfter: row.elo_before + row.elo_change,
+        hasReplay: row.has_replay
       };
     });
     return res.status(200).json({ success: true, matches });
   } catch (error) {
     console.error('Match history error:', error);
     return res.status(500).json({ success: false, error: 'Could not load match history' });
+  }
+});
+
+// GET /replay/:matchId - a recorded match, for logged-in players
+router.get('/replay/:matchId', async (req, res) => {
+  try {
+    if (!req.session || !req.session.userId) {
+      return res.status(401).json({ success: false, error: 'Not authenticated' });
+    }
+    const matchId = Number(req.params.matchId);
+    if (!Number.isInteger(matchId) || matchId < 1 || matchId > 2147483647) {
+      return res.status(400).json({ success: false, error: 'Invalid match id' });
+    }
+    const result = await pool.query('SELECT data FROM match_replays WHERE match_id = $1', [matchId]);
+    if (result.rowCount === 0) {
+      return res.status(404).json({ success: false, error: 'No replay for this match' });
+    }
+    return res.status(200).json({ success: true, replay: result.rows[0].data });
+  } catch (error) {
+    console.error('Replay error:', error);
+    return res.status(500).json({ success: false, error: 'Could not load the replay' });
   }
 });
 

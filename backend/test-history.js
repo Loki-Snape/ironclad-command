@@ -51,7 +51,7 @@ const add = (p1, p2, winner, b1, b2, c1, c2, minutesAgo) => pool.query(
       list.map((m) => m.eloChange).join() === '0,-17,16' && list.map((m) => m.eloAfter).join() === '1199,1199,1216');
 
     for (let i = 0; i < 20; i++) await add(me, other, me, 1200, 1200, 16, -16, 10 + i);
-    check('6. At most 20 matches are returned', (await history(me)).data.matches.length === 20);
+    check('6. At most 10 matches are returned', (await history(me)).data.matches.length === 10);
   } catch (error) {
     console.log('!! Test crashed: ' + error.message + ' (is the backend running?)');
     failed++;

@@ -27,6 +27,11 @@ CREATE TABLE match_history (
 CREATE INDEX idx_users_elo ON users(elo_rating DESC);
 CREATE UNIQUE INDEX users_email_lower ON users (lower(email));
 
+CREATE TABLE match_replays (
+  match_id INT PRIMARY KEY REFERENCES match_history(id) ON DELETE CASCADE,
+  data JSONB NOT NULL
+);
+
 CREATE TABLE user_decks (
   user_id INT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   slot1 VARCHAR(30) NOT NULL DEFAULT 'Assault',

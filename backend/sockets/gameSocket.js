@@ -8,6 +8,7 @@ const { findPair, botDelayMs } = require('../engine/matchmaking');
 const { balanceBots } = require('../engine/botBalance');
 const { counterDeck } = require('../engine/counterDecks');
 const { verifySocketToken } = require('../utils/socketToken');
+const { startReplay, addEntry, recordFrame, takeReplay, saveReplay } = require('../engine/replays');
 const { createLimiter } = require('../utils/rateLimit');
 const { debugEventsEnabled, registerDebugEvents } = require('./debugEvents');
 
@@ -418,6 +419,7 @@ function initGameSockets(io) {
         clearPendingChoice(roomId);
         delete positionCounts[roomId];
         delete gameLogs[roomId];
+        takeReplay(roomId);
         delete playerInfos[roomId];
         delete drawOfferStats[roomId];
         delete activeGames[roomId];
@@ -686,7 +688,9 @@ async function submitGuess(io, roomId, userId, guess) {
   };
   recordPosition(roomId, activeGames[roomId]);
   gameLogs[roomId] = { turnNumber: 1, nextId: 1, entries: [] };
+  if (!toss.practice) startReplay(roomId, activeGames[roomId]);
   addLog(io, roomId, { type: 'turn', player: winnerId });
+  recordFrame(roomId, activeGames[roomId]);
   drawOfferStats[roomId] = {
     [p1Id]: { count: 0, blockedUntilOwnTurns: 0 },
     [p2Id]: { count: 0, blockedUntilOwnTurns: 0 }
@@ -714,6 +718,7 @@ function finishTurn(io, roomId, game, userId) {
   }
   if (gameLogs[roomId]) gameLogs[roomId].turnNumber += 1;
   addLog(io, roomId, { type: 'turn', player: game.turn });
+  recordFrame(roomId, game);
   io.to(roomId).emit('STATE_UPDATED', game);
   scheduleBot(io, roomId);
 }
@@ -794,6 +799,7 @@ function clearBot(roomId) {
 function publishAction(io, roomId, game, result) {
   io.to(roomId).emit('STATE_UPDATED', game);
   for (const entry of result.logs) addLog(io, roomId, entry);
+  recordFrame(roomId, game);
   if (result.winnerId !== undefined) endGame(io, roomId, game, result.winnerId, result.loserId);
   if (result.draw) {
     console.log('Draw (' + result.draw + ') in room', roomId);
@@ -808,6 +814,7 @@ function addLog(io, roomId, entry) {
   const full = { id: log.nextId, turn: log.turnNumber, ...entry };
   log.nextId += 1;
   log.entries.push(full);
+  addEntry(roomId, full);
   if (log.entries.length > MAX_LOG_ENTRIES) log.entries.shift();
   io.to(roomId).emit('LOG_ENTRY', { entry: full });
 }
@@ -912,6 +919,7 @@ function rebalanceBots() {
 async function endGame(io, roomId, game, winnerId, loserId, reason = 'normal') {
   if (endingRooms.has(roomId)) return;
   endingRooms.add(roomId);
+  const replay = takeReplay(roomId);
   clearDisconnectTimers(roomId);
   clearDrawOffer(roomId);
   clearPendingChoice(roomId);
@@ -940,11 +948,12 @@ async function endGame(io, roomId, game, winnerId, loserId, reason = 'normal') {
       'UPDATE users SET elo_rating = $1, wins = wins + $2, losses = losses + $3 WHERE id = $4',
       [eloResult.newRatingB, p1Won ? 0 : 1, p1Won, game.players.p2.userId]
     );
-    await pool.query(
+    const saved = await pool.query(
       `INSERT INTO match_history (player1_id, player2_id, winner_id, p1_elo_before, p2_elo_before, p1_elo_change, p2_elo_change)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
       [game.players.p1.userId, game.players.p2.userId, winnerId, p1Elo, p2Elo, eloResult.changeA, eloResult.changeB]
     );
+    await saveReplay(saved.rows[0].id, replay, game.players, winnerId, reason);
     io.to(roomId).emit('GAME_OVER', {
       winnerId,
       loserId,
@@ -965,6 +974,7 @@ async function endGame(io, roomId, game, winnerId, loserId, reason = 'normal') {
 async function endGameDraw(io, roomId, game, reason = 'stalemate') {
   if (endingRooms.has(roomId)) return;
   endingRooms.add(roomId);
+  const replay = takeReplay(roomId);
   clearDisconnectTimers(roomId);
   clearDrawOffer(roomId);
   clearPendingChoice(roomId);
@@ -992,11 +1002,12 @@ async function endGameDraw(io, roomId, game, reason = 'stalemate') {
       'UPDATE users SET elo_rating = $1, draws = draws + 1 WHERE id = $2',
       [eloResult.newRatingB, game.players.p2.userId]
     );
-    await pool.query(
+    const saved = await pool.query(
       `INSERT INTO match_history (player1_id, player2_id, winner_id, p1_elo_before, p2_elo_before, p1_elo_change, p2_elo_change)
-       VALUES ($1, $2, NULL, $3, $4, $5, $6)`,
+       VALUES ($1, $2, NULL, $3, $4, $5, $6) RETURNING id`,
       [game.players.p1.userId, game.players.p2.userId, p1Elo, p2Elo, eloResult.changeA, eloResult.changeB]
     );
+    await saveReplay(saved.rows[0].id, replay, game.players, null, reason);
     io.to(roomId).emit('GAME_DRAW', {
       reason,
       eloChanges: { p1: eloResult.changeA, p2: eloResult.changeB }
