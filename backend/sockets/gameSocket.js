@@ -5,6 +5,7 @@ const { applyMove, applyAttack, applyHeal, applyEndTurn, applyDetonate, finishDe
 const { chooseAction, chooseAbsorb, wantsDraw } = require('../engine/botAI');
 const { profileFor } = require('../engine/botProfiles');
 const { findPair, botDelayMs } = require('../engine/matchmaking');
+const { balanceBots } = require('../engine/botBalance');
 
 let matchmakingQueue = [];
 const pendingTosses = {};
@@ -841,6 +842,12 @@ function checkDrawReason(game, positionCount) {
   return null;
 }
 
+// After a rated match, pulls bot ratings back if any drifted too far. Bots that are playing are skipped.
+function rebalanceBots() {
+  balanceBots(Object.keys(userRooms).map(Number))
+    .catch((error) => console.error('balanceBots error:', error.message));
+}
+
 async function endGame(io, roomId, game, winnerId, loserId, reason = 'normal') {
   if (endingRooms.has(roomId)) return;
   endingRooms.add(roomId);
@@ -886,6 +893,7 @@ async function endGame(io, roomId, game, winnerId, loserId, reason = 'normal') {
     delete activeGames[roomId];
     delete userRooms[game.players.p1.userId];
     delete userRooms[game.players.p2.userId];
+    rebalanceBots();
   } catch (error) {
     console.error('Error ending game:', error);
   } finally {
@@ -935,6 +943,7 @@ async function endGameDraw(io, roomId, game, reason = 'stalemate') {
     delete activeGames[roomId];
     delete userRooms[game.players.p1.userId];
     delete userRooms[game.players.p2.userId];
+    rebalanceBots();
   } catch (error) {
     console.error('Error ending game as draw:', error);
   } finally {
