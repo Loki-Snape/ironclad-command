@@ -131,5 +131,37 @@ const test7 = {
 };
 check('Test 7: Trapped Suicide Bomber can still detonate - p1 is not dead', isDead(test7, 1), false);
 
+// 8. A trapped Doctor with heals left and its allies' graves next to it can still act (revive), so p1 is not dead
+const d8 = unit('d1', 1, 'Doctor', 2, 1, 60);
+d8.healsLeft = 3;
+const test8 = {
+  players,
+  units: [
+    d8,
+    unit('b1', 2, 'Assault', 4, 0, 100),
+    unit('g1', 1, 'Assault', 2, 0, 0),
+    unit('g2', 1, 'Assault', 1, 1, 0),
+    unit('g3', 1, 'Assault', 3, 1, 0),
+    unit('g4', 1, 'Assault', 2, 2, 0),
+  ],
+};
+check('Test 8: Trapped Doctor with heals left can still revive - p1 is not dead', isDead(test8, 1), false);
+
+// 9. The same Doctor with no heals left and no attacks left has no legal action and nobody can reach it, so p1 is dead
+const d9 = unit('d1', 1, 'Doctor', 2, 1, 60);
+d9.healsLeft = 0;
+const test9 = {
+  players,
+  units: [
+    d9,
+    unit('b1', 2, 'Assault', 4, 0, 100),
+    unit('g1', 1, 'Assault', 2, 0, 0),
+    unit('g2', 1, 'Assault', 1, 1, 0),
+    unit('g3', 1, 'Assault', 3, 1, 0),
+    unit('g4', 1, 'Assault', 2, 2, 0),
+  ],
+};
+check('Test 9: Trapped Doctor with no heals and no attacks left - p1 is dead', isDead(test9, 1), true);
+
 console.log(`Summary: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

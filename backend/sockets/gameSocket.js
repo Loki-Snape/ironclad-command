@@ -1,6 +1,6 @@
 const { calculateElo } = require('../utils/elo');
 const pool = require('../config/db');
-const { createUnit, getUnitConfig, DEFAULT_SQUAD, getAttackProfile, isValidMove, getAbility, getThreatRange, resolveDetonation } = require('../config/units');
+const { createUnit, getUnitConfig, DEFAULT_SQUAD, getAttackProfile, isValidMove, getAbility, getThreatRange, resolveDetonation, resolveHeal, hasHealTarget } = require('../config/units');
 
 let matchmakingQueue = [];
 const pendingTosses = {};
@@ -292,7 +292,7 @@ function initGameSockets(io) {
       const unit = game.units.find(u => u.id === unitId && u.owner === socket.userId);
       if (!unit || unit.hp <= 0) return;
       const ability = getAbility(unit.type, abilityId);
-      if (!ability || abilityId !== 'detonate') {
+      if (!ability || (abilityId !== 'detonate' && abilityId !== 'heal')) {
         socket.emit('ABILITY_REJECTED', { unitId, abilityId, reason: 'not_implemented' });
         return;
       }
@@ -302,6 +302,22 @@ function initGameSockets(io) {
       }
       if (game.actionPoints < ability.cost) {
         socket.emit('ABILITY_REJECTED', { unitId, abilityId, reason: 'not_enough_ap' });
+        return;
+      }
+      if (abilityId === 'heal') {
+        const heal = resolveHeal(unit, target.x, target.y, game.units);
+        if (!heal.ok) {
+          socket.emit('ABILITY_REJECTED', { unitId, abilityId, reason: heal.reason });
+          return;
+        }
+        const healed = game.units.find(u => u.id === heal.targetId);
+        if (heal.kind === 'heal' || heal.kind === 'revive') healed.hp = heal.hpAfter;
+        unit.healsLeft = heal.healsLeft;
+        unit.revive = heal.revive;
+        game.actionPoints -= ability.cost;
+        game.actionsThisTurn += 1;
+        io.to(roomId).emit('STATE_UPDATED', game);
+        addLog(io, roomId, { type: heal.kind, owner: unit.owner, unitId: unit.id, unitType: unit.type, targetId: healed.id, targetType: healed.type, amount: heal.amount, hpBefore: heal.hpBefore, hpAfter: heal.hpAfter, healsLeft: heal.healsLeft });
         return;
       }
       const result = resolveDetonation(unit, target.x, target.y, game.units, GRID_SIZE);
@@ -362,6 +378,9 @@ function initGameSockets(io) {
         game.units = units.map((u) => {
           const unit = createUnit(u.type, u.id, u.owner, u.x, u.y);
           if (typeof u.hp === 'number') unit.hp = u.hp;
+          if (typeof u.ammo === 'number') unit.ammo = u.ammo;
+          if (typeof u.healsLeft === 'number') unit.healsLeft = u.healsLeft;
+          if (u.revive && typeof u.revive === 'object') unit.revive = u.revive;
           return unit;
         });
       } catch (error) {
@@ -547,6 +566,7 @@ function hasLegalAction(game, userId) {
   const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   for (const u of mine) {
     if (getAbility(u.type, 'detonate')) return true; // a bomber can always detonate
+    if (hasHealTarget(u, game.units)) return true; // a Doctor with heals left and a hurt or dead ally next to it can act
     for (const [dx, dy] of dirs) {
       const nx = u.x + dx;
       const ny = u.y + dy;
