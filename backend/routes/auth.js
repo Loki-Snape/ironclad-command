@@ -225,6 +225,45 @@ router.get('/profile/:userId', async (req, res) => {
   }
 });
 
+// GET /profile/:userId/history - last 20 matches, newest first
+router.get('/profile/:userId/history', async (req, res) => {
+  try {
+    const userId = Number(req.params.userId);
+    if (!Number.isInteger(userId) || userId < 1 || userId > 2147483647) {
+      return res.status(400).json({ success: false, error: 'Invalid user id' });
+    }
+    const result = await pool.query(
+      `SELECT m.id, m.winner_id, o.username AS opponent,
+         m.played_at AT TIME ZONE current_setting('TimeZone') AS played_at,
+         CASE WHEN m.player1_id = $1 THEN m.p1_elo_before ELSE m.p2_elo_before END AS elo_before,
+         CASE WHEN m.player1_id = $1 THEN m.p1_elo_change ELSE m.p2_elo_change END AS elo_change
+       FROM match_history m
+       LEFT JOIN users o ON o.id = CASE WHEN m.player1_id = $1 THEN m.player2_id ELSE m.player1_id END
+       WHERE m.player1_id = $1 OR m.player2_id = $1
+       ORDER BY m.played_at DESC, m.id DESC
+       LIMIT 20`,
+      [userId]
+    );
+    const matches = result.rows.map((row) => {
+      let outcome = 'loss';
+      if (row.winner_id === userId) outcome = 'win';
+      else if (row.winner_id === null) outcome = row.opponent === null ? 'unknown' : 'draw';
+      return {
+        id: row.id,
+        playedAt: row.played_at,
+        opponent: row.opponent,
+        result: outcome,
+        eloChange: row.elo_change,
+        eloAfter: row.elo_before + row.elo_change
+      };
+    });
+    return res.status(200).json({ success: true, matches });
+  } catch (error) {
+    console.error('Match history error:', error);
+    return res.status(500).json({ success: false, error: 'Could not load match history' });
+  }
+});
+
 // GET /deck - the logged-in user's saved deck, or the default squad
 router.get('/deck', async (req, res) => {
   try {
