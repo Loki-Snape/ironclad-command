@@ -45,7 +45,7 @@ export default function AuthScreen({ onAuthSuccess, onHowToPlay, onAlmanac, onCr
         <div className="w-full max-w-sm mx-auto bg-[#1A202C] border border-cyan-500/20 border-t-4 border-t-[#00D2FF] rounded-lg p-6 space-y-4">
           <h2 className="text-xl font-semibold text-white">{isSignup ? 'Create your account' : 'Log in'}</h2>
           <form className="space-y-3" onSubmit={handleSubmit}>
-            <input type="text" aria-label="Username" placeholder="Username" value={username} onChange={(e) => setUsername(e.target.value)} className={field} required />
+            <input type="text" aria-label="Username" placeholder="Username" value={username} onChange={(e) => setUsername(e.target.value)} className={field} maxLength={50} required />
             <input type="password" aria-label="Password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} className={field} required />
             {error && <div className="text-[#FF2E63] text-sm">{error}</div>}
             <button

@@ -10,6 +10,8 @@ const loginFailures = createLimiter(10, 5 * 60 * 1000); // per username
 const signups = createLimiter(30, 10 * 60 * 1000);      // all users together
 const feedbackSends = createLimiter(5, 60 * 60 * 1000); // per user
 
+const SERVER_ERROR = 'Something went wrong. Please try again.';
+
 // POST /signup
 router.post('/signup', async (req, res) => {
   try {
@@ -17,6 +19,9 @@ router.post('/signup', async (req, res) => {
     // validation
     if (!username || typeof username !== 'string' || username.trim() === '') {
       return res.status(400).json({ success: false, error: 'Username must be a non‑empty string' });
+    }
+    if (username.length > 50) {
+      return res.status(400).json({ success: false, error: 'Username must be 50 characters or fewer' });
     }
     if (!password || typeof password !== 'string' || password.length < 6) {
       return res.status(400).json({ success: false, error: 'Password must be at least 6 characters' });
@@ -43,7 +48,7 @@ router.post('/signup', async (req, res) => {
     return res.status(201).json({ success: true, user: newUser });
   } catch (error) {
     console.error('Signup error:', error);
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, error: SERVER_ERROR });
   }
 });
 
@@ -81,7 +86,7 @@ router.post('/login', async (req, res) => {
     return res.status(200).json({ success: true, user: responseUser });
   } catch (error) {
     console.error('Login error:', error);
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, error: SERVER_ERROR });
   }
 });
 
@@ -102,7 +107,7 @@ router.get('/me', async (req, res) => {
     return res.status(200).json({ success: true, user });
   } catch (error) {
     console.error('Me endpoint error:', error);
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, error: SERVER_ERROR });
   }
 });
 
@@ -121,7 +126,7 @@ router.post('/logout', (req, res) => {
     req.session.destroy(err => {
       if (err) {
         console.error('Logout error:', err);
-        return res.status(500).json({ success: false, error: err.message });
+        return res.status(500).json({ success: false, error: SERVER_ERROR });
       }
       // Optionally clear cookie (depends on session config)
       res.clearCookie('connect.sid');
@@ -129,7 +134,7 @@ router.post('/logout', (req, res) => {
     });
   } catch (error) {
     console.error('Logout exception:', error);
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, error: SERVER_ERROR });
   }
 });
 
@@ -167,7 +172,7 @@ router.get('/leaderboard', async (req, res) => {
     return res.status(200).json({ success: true, leaderboard, me });
   } catch (error) {
     console.error('Leaderboard error:', error);
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, error: SERVER_ERROR });
   }
 });
 
@@ -222,7 +227,7 @@ router.get('/profile/:userId', async (req, res) => {
     return res.status(200).json({ success: true, profile });
   } catch (error) {
     console.error('Profile error:', error);
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, error: SERVER_ERROR });
   }
 });
 

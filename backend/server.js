@@ -41,7 +41,7 @@ app.get('/db-test', async (req, res) => {
     res.json({ success: true, time: result.rows[0].current_time });
   } catch (error) {
     console.error('DB test error:', error);
-    res.status(500).json({ success: false, error: error.message });
+    res.status(500).json({ success: false, error: 'Database check failed' });
   }
 });
 
