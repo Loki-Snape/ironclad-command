@@ -1,0 +1,101 @@
+# Ironclad Command - Architecture
+
+## Overview
+
+| Part     | Technology                     | Hosted on |
+|----------|--------------------------------|-----------|
+| Client   | React, Vite, Tailwind CSS      | Vercel    |
+| Server   | Node.js, Express, Socket.io    | Render    |
+| Database | PostgreSQL                     | Neon      |
+
+## Request flow
+
+    Browser -- /api/* --> Vercel rewrite --> Express (REST) --> Postgres
+    Browser -- Socket.io (direct) ---------> Express (game)  --> Postgres
+
+The rewrite in client/vercel.json makes API calls same-origin, so the session
+cookie is first-party. Sessions are stored in Postgres.
+
+## Code layout
+
+- backend/server.js: Express, sessions, CORS and Socket.io setup.
+- backend/sockets/gameSocket.js: matchmaking, toss, turns, draws, disconnects.
+- backend/config/units.js: unit stats and pure rule functions.
+- backend/routes/auth.js: accounts, leaderboard, profile and deck API.
+- backend/utils/elo.js: rating calculation.
+- client/src/App.jsx: screen state machine (no router).
+- client/src/components: screens and battle UI.
+- client/src/config/unitMeta.js: client copy of unit data, updated by hand.
+
+## Match lifecycle
+
+1. FIND_MATCH puts a player in the queue. Two players form a room.
+2. TOSS_START is sent. Both decks and player ratings are loaded.
+3. Both send SUBMIT_GUESS. The server sends TOSS_RESULT, then GAME_STARTED
+   after 3 seconds.
+4. Each action is checked on the server. The server then sends the whole game
+   object (STATE_UPDATED) and a log entry (LOG_ENTRY).
+5. When the match ends, ratings and history are saved, then GAME_OVER or
+   GAME_DRAW is sent.
+
+## Server state
+
+Live matches are kept in memory: the queue, pending tosses, active games, and
+per-room maps for logs, repeated positions, draw offers, disconnect timers and
+pending Protector choices. Timers are never stored inside the game object,
+because that object is sent to clients. A server restart loses live matches.
+
+## Socket events
+
+Client to server:
+
+- FIND_MATCH, CANCEL_MATCH, SUBMIT_GUESS
+- MOVE_UNIT, ATTACK_UNIT, USE_ABILITY, CHOOSE_ABSORB, END_TURN
+- RESIGN, OFFER_DRAW, RESPOND_DRAW, REJOIN_GAME
+
+Server to client:
+
+- TOSS_START, TOSS_RESULT, GAME_STARTED, STATE_UPDATED, LOG_ENTRY
+- GAME_OVER, GAME_DRAW, MATCH_CANCELLED, REJOINED, REJOIN_FAILED
+- OPPONENT_DISCONNECTED, OPPONENT_RECONNECTED
+- DRAW_OFFERED, DRAW_DECLINED, DRAW_OFFER_EXPIRED, DRAW_OFFER_CANCELLED,
+  DRAW_OFFER_REJECTED
+- ABILITY_REJECTED, ABSORB_CHOICE_REQUIRED, ABSORB_CHOICE_RESOLVED,
+  ABSORB_CHOICE_REJECTED
+
+## REST API
+
+All paths start with /api/auth.
+
+| Method | Path             | Purpose                 |
+|--------|------------------|-------------------------|
+| POST   | /signup          | Create an account       |
+| POST   | /login           | Start a session         |
+| POST   | /logout          | End the session         |
+| GET    | /me              | Current user            |
+| GET    | /leaderboard     | Top 50 players          |
+| GET    | /profile/:userId | Stats for one player    |
+| GET    | /deck            | Saved or default deck   |
+| PUT    | /deck            | Save a deck             |
+
+## Database
+
+- users: name, password hash, ELO, wins, losses, draws.
+- match_history: both players, winner (empty for a draw), ELO before and change.
+- user_decks: one row per user with three unit slots.
+- session: login sessions, created automatically.
+
+## Design decisions
+
+- The server decides every move, so changing the client cannot break the rules.
+- Rule functions are separate from socket code, so they can be tested without a
+  running server.
+- Live games stay in memory to avoid a database write on every action.
+- A disconnected player gets a grace period and can rejoin the match.
+- A guard stops the same match from being ended twice.
+
+## Known limitations
+
+- Socket events are not yet checked against the login session.
+- Client move highlights copy the server rules by hand.
+- A database error while a match is ending can leave that match stuck.

@@ -12,7 +12,7 @@ Direct attacks needed to destroy a unit at full HP (no healing, no Protector).
 | Sniper (45)        | 3       | 2      | 2       | 2      | 2      | 3         |
 | Support (20)       | 5       | 3      | 4       | 3      | 3      | 6         |
 
-A unit can attack only once per turn, because an attack costs 2 of 3 AP.
+You get only one attack per turn, because an attack costs 2 of your 3 AP.
 
 ## Assault
 
@@ -48,8 +48,8 @@ A unit can attack only once per turn, because an attack costs 2 of 3 AP.
 - Reach: it can move 1 and blast, so it threatens enemies within 2 tiles if
   there is an empty tile to blast from.
 - Tip: look for a tile that touches two enemies and no allies.
-- Counter: keep your units apart, and destroy it from range before your turn
-  ends. It takes two hits.
+- Counter: keep your units apart and damage it early. It takes two hits, and
+  you get only one attack per turn.
 
 ## Doctor
 
