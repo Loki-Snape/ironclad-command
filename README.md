@@ -52,7 +52,7 @@ client.
 
 ## Features
 
-- Accounts with hashed passwords and sessions that survive a refresh.
+- Accounts with hashed passwords and sessions that survive a refresh. Log in with a username or an email.
 - Real-time matchmaking and a transparent toss for the first turn.
 - Six unit types: Assault, Sniper, Support, Suicide Bomber, Doctor, Protector.
 - Deck builder: pick 3 different units, saved to your account.
@@ -69,7 +69,8 @@ client.
 - Play with Bots: unrated practice with four levels (Rotu Baba, Nalla Nikama,
   Chammu Chacha and Tuk-Tuk). Tuk-Tuk picks a deck to counter yours.
 - Signed socket authentication, and rate limits on logins, signups and game events.
-- Match history: past matches listed on the profile screen.
+- Match history: your last 10 matches on the profile screen.
+- Match replays: watch any of your last 10 matches step by step.
 - Spectator mode: WATCH LIVE lets a logged-in player watch an ongoing match without making moves.
 - Mobile layout: the battle screen adapts to phone screens.
 - How to Play and unit Almanac pages, readable without an account.
@@ -183,8 +184,9 @@ client/.env
 
 | Table         | Contents                                        |
 |---------------|-------------------------------------------------|
-| users         | account, password hash, ELO, wins, losses, draws, bot flag and bot home rating |
+| users         | account, email, password hash, ELO, wins, losses, draws, bot flag and bot home rating |
 | match_history | players, winner (empty for a draw), ELO changes |
+| match_replays | board steps and move log of recent matches      |
 | user_decks    | one saved 3-unit deck per user                  |
 | session       | login sessions, created by the server           |
 | feedback      | bug reports and feedback from logged-in users   |
@@ -200,11 +202,11 @@ Run from the project root, for example: node backend/test-units.js
 | Nothing                       | test-units, test-detonation, test-heal, test-protector, test-draw-logic, test-actions, test-bot-ai, test-bot-history, test-debug-guard, test-almanac |
 | Running server                | test-assault-move, test-move-log, test-rejoin, test-deck, test-deck-match, test-leaderboard, test-bot-match, test-practice, test-socket-auth, test-rate-limit, test-feedback |
 | Server with ENABLE_DEBUG_DRAW | test-detonate, test-heal-live, test-protector-live, test-absorb-choice-live |
-| Running server and database (backend/.env) | test-history, test-errors |
+| Running server and database (backend/.env) | test-history, test-errors, test-email, test-replay |
 | Running server with ALLOW_TEST_SOCKETS=true | test-spectate |
 | Server with ENABLE_DEBUG_DRAW=true, ALLOW_TEST_SOCKETS=true, and 2 user ids | test-draw |
 
-test-bot-match also needs seeded bots. test-bot-balance needs only the database and seeded bots. test-practice also needs ENABLE_DEBUG_DRAW.
+test-bot-match also needs seeded bots. test-bot-balance needs only the database and seeded bots. test-practice also needs ENABLE_DEBUG_DRAW. test-replay also needs ALLOW_TEST_SOCKETS=true.
 
 The last group takes two throwaway user ids as arguments. test-detonate ends a
 match and changes their stats.
@@ -274,6 +276,7 @@ This project was built incrementally, commit by commit, following a deliberately
 23. ELO matchmaking, ladder bots, practice mode and bot rating balance
 24. Socket authentication, rate limits and production-safe debug events
 25. Practice bot levels, a stronger boss bot and hidden server errors
+26. Email login and match replays
 
 At each stage, changes were verified with real output (server logs, curl responses, or live two-browser-window tests) before moving forward, rather than trusting that generated code worked without proof.
 
@@ -363,7 +366,6 @@ None of these are built yet.
 **Other**
 
 - In-game live chat between players (and spectators).
-- Match replays.
 
 ---
 

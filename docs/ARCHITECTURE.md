@@ -27,6 +27,7 @@ cookie is first-party. Sessions are stored in Postgres.
 - backend/engine/botAI.js, botProfiles.js: how bots choose moves.
 - backend/engine/counterDecks.js: the deck Tuk-Tuk uses against each player deck.
 - backend/engine/matchmaking.js: rating window and bot join delay.
+- backend/engine/replays.js: records matches and removes old replays.
 - backend/engine/botBalance.js: keeps bot ratings in range.
 - client/src/App.jsx: screen state machine (no router).
 - client/src/components: screens and battle UI.
@@ -45,8 +46,8 @@ cookie is first-party. Sessions are stored in Postgres.
    after 3 seconds.
 4. Each action is checked on the server. The server then sends the whole game
    object (STATE_UPDATED) and a log entry (LOG_ENTRY).
-5. When the match ends, ratings and history are saved, then GAME_OVER or
-   GAME_DRAW is sent.
+5. When the match ends, ratings, history and the replay are saved, then
+   GAME_OVER or GAME_DRAW is sent.
 
 ## Server state
 
@@ -85,13 +86,14 @@ All paths start with /api/auth.
 
 | Method | Path             | Purpose                 |
 |--------|------------------|-------------------------|
-| POST   | /signup          | Create an account       |
-| POST   | /login           | Start a session         |
+| POST   | /signup          | Create an account (email optional in the API, required by the signup form) |
+| POST   | /login           | Start a session; `username` may be a username or an email |
 | POST   | /logout          | End the session         |
 | GET    | /me              | Current user            |
 | GET    | /leaderboard     | Top 50 players          |
 | GET    | /profile/:userId | Stats for one player    |
-| GET    | /profile/:userId/history | Last 20 matches, no auth (returns `{ success, matches }` with `id`, `playedAt`, `opponent`, `result`, `eloChange`, `eloAfter`) |
+| GET    | /profile/:userId/history | Last 10 matches, no auth (returns `{ success, matches }` with `id`, `playedAt`, `opponent`, `result`, `eloChange`, `eloAfter`, `hasReplay`) |
+| GET    | /replay/:matchId | One recorded match, for logged-in players |
 | GET    | /deck            | Saved or default deck   |
 | PUT    | /deck            | Save a deck             |
 | GET    | /socket-token    | Signed token for the game socket |
@@ -99,8 +101,10 @@ All paths start with /api/auth.
 
 ## Database
 
-- users: name, password hash, ELO, wins, losses, draws, is_bot, bot_home_elo.
+- users: name, email (optional, unique ignoring capitals), password hash, ELO, wins, losses, draws, is_bot, bot_home_elo.
 - match_history: both players, winner (empty for a draw), ELO before and change.
+- match_replays: one row per recorded match. Kept while the match is in the
+  last 10 of a real player in it. Practice matches are not recorded.
 - user_decks: one row per user with three unit slots.
 - session: login sessions, created automatically.
 - feedback: user, type (bug or feedback), message (up to 2000 characters).
@@ -118,6 +122,7 @@ All paths start with /api/auth.
 
 - Client move highlights copy the server rules by hand.
 - A database error while a match is ending can leave that match stuck.
+- Email addresses are not verified, and there is no password reset.
 
 ## Security
 
@@ -125,6 +130,6 @@ All paths start with /api/auth.
   60 seconds, from GET /api/auth/socket-token. The server overwrites any userId
   sent in an event with the one in the token.
 - Rate limits, kept in memory and cleared on restart: 10 failed logins per
-  username per 5 minutes, 30 signups per 10 minutes in total, 5 feedback messages per user per hour,
+  account per 5 minutes, 30 signups per 10 minutes in total, 5 feedback messages per user per hour,
   and 30 socket events per connection per 5 seconds.
 - Debug events are in backend/sockets/debugEvents.js and are off in production.
