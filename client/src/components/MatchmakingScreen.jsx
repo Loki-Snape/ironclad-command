@@ -1,7 +1,19 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { socket } from '../socket';
 
+const formatTime = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
 export default function MatchmakingScreen({ user, onTossStart, onCancel }) {
+  // Only an estimate for show, picked once per search. It does not affect matchmaking.
+  const [expected] = useState(() => 15 + Math.floor(Math.random() * 31));
+  const [elapsed, setElapsed] = useState(0);
+
+  // Counted from the start time, so a background tab does not fall behind.
+  useEffect(() => {
+    const startedAt = Date.now();
+    const id = setInterval(() => setElapsed(Math.floor((Date.now() - startedAt) / 1000)), 250);
+    return () => clearInterval(id);
+  }, []);
   useEffect(() => {
     if (!socket.connected) {
       socket.connect();
@@ -27,6 +39,10 @@ export default function MatchmakingScreen({ user, onTossStart, onCancel }) {
       </div>
       <div className="text-white">
         {user.username} (ELO: {user.elo_rating})
+      </div>
+      <div className="text-center">
+        <p className="text-white text-3xl font-bold tabular-nums">{formatTime(elapsed)}</p>
+        <p className="text-gray-400 text-sm">Expected wait: {formatTime(expected)}</p>
       </div>
       <div className="border-4 border-[#00D2FF] rounded-full w-12 h-12 animate-spin"></div>
       <button
