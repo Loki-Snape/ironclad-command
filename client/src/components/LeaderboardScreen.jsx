@@ -1,16 +1,22 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { getLeaderboard } from '../api/auth';
 
 function LeaderboardScreen({ currentUserId, onBack }) {
   const [leaderboard, setLeaderboard] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [me, setMe] = useState(null);
+  const [rowVisible, setRowVisible] = useState(true);
+  const myRowRef = useRef(null);
 
   useEffect(() => {
     let isMounted = true;
     getLeaderboard()
       .then((data) => {
-        if (isMounted) setLeaderboard(data);
+        if (isMounted) {
+          setLeaderboard(data.leaderboard);
+          setMe(data.me);
+        }
       })
       .catch((err) => {
         if (isMounted) setError(err.message);
@@ -22,6 +28,21 @@ function LeaderboardScreen({ currentUserId, onBack }) {
       isMounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    const row = myRowRef.current;
+    if (!row) return undefined;
+    // The bottom margin is the space the pinned bar covers.
+    const observer = new IntersectionObserver(
+      ([entry]) => setRowVisible(entry.isIntersecting),
+      { rootMargin: '0px 0px -72px 0px', threshold: 0 }
+    );
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [leaderboard, loading]);
+
+  const inList = leaderboard.some((row) => row.id === currentUserId);
+  const showBar = me !== null && (!inList || !rowVisible);
 
   if (loading) {
     return (
@@ -49,7 +70,7 @@ function LeaderboardScreen({ currentUserId, onBack }) {
   const GRID = 'grid grid-cols-[3.5rem_minmax(0,1fr)_4.5rem_4.5rem_5rem_6.5rem] items-center gap-2 px-4';
 
   return (
-    <div className="min-h-screen bg-[#0B0E14] relative">
+    <div className="min-h-screen bg-[#0B0E14] relative pb-24">
       <button
         className="fixed top-4 left-4 bg-[#1A202C] border border-cyan-500/20 text-[#00D2FF] text-sm px-3 py-1.5 rounded hover:bg-[#252b3d] transition z-50"
         onClick={onBack}
@@ -75,6 +96,7 @@ function LeaderboardScreen({ currentUserId, onBack }) {
               leaderboard.map((row) => (
                 <div
                   key={row.id}
+                  ref={row.id === currentUserId ? myRowRef : null}
                   className={
                     GRID +
                     ' py-3 border-b border-cyan-500/10 last:border-b-0 hover:bg-[#252b3d] transition' +
@@ -104,6 +126,16 @@ function LeaderboardScreen({ currentUserId, onBack }) {
           </div>
         </div>
       </div>
+      {showBar && (
+        <div className="fixed bottom-0 left-0 right-0 z-50 px-2 pb-3">
+          <div className="max-w-3xl mx-auto flex items-center gap-3 bg-[#0F1520] border border-[#00D2FF] rounded-lg px-4 py-3">
+            <span className="font-semibold text-white">#{me.rank}</span>
+            <span className="flex-1 min-w-0 truncate text-[#00D2FF]">{me.username}</span>
+            <span className="text-[10px] px-1.5 py-0.5 rounded border border-[#00D2FF] text-[#00D2FF]">YOU</span>
+            <span className="font-semibold text-[#00D2FF]">{me.elo_rating} ELO</span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

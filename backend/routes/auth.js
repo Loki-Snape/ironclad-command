@@ -110,7 +110,7 @@ router.post('/logout', (req, res) => {
 router.get('/leaderboard', async (req, res) => {
   try {
     const result = await pool.query(
-      'SELECT id, username, elo_rating, wins, losses, draws FROM users ORDER BY elo_rating DESC LIMIT 50'
+      'SELECT id, username, elo_rating, wins, losses, draws FROM users ORDER BY elo_rating DESC, id ASC LIMIT 50'
     );
     const leaderboard = result.rows.map((row, idx) => {
       const matches_played = row.wins + row.losses + row.draws;
@@ -127,7 +127,17 @@ router.get('/leaderboard', async (req, res) => {
         win_percent
       };
     });
-    return res.status(200).json({ success: true, leaderboard });
+    let me = null;
+    if (req.session && req.session.userId) {
+      const meResult = await pool.query(
+        `SELECT u.id, u.username, u.elo_rating,
+           (SELECT COUNT(*) + 1 FROM users o WHERE o.elo_rating > u.elo_rating OR (o.elo_rating = u.elo_rating AND o.id < u.id)) AS rank
+         FROM users u WHERE u.id = $1`,
+        [req.session.userId]
+      );
+      if (meResult.rowCount > 0) me = { ...meResult.rows[0], rank: parseInt(meResult.rows[0].rank, 10) };
+    }
+    return res.status(200).json({ success: true, leaderboard, me });
   } catch (error) {
     console.error('Leaderboard error:', error);
     return res.status(500).json({ success: false, error: error.message });

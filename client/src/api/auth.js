@@ -45,7 +45,7 @@ export async function getLeaderboard() {
   const res = await fetch(`${API_URL}/auth/leaderboard`, { credentials: 'include' });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Failed to load leaderboard');
-  return data.leaderboard;
+  return data;
 }
 
 // Fetch profile
