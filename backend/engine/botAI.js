@@ -52,6 +52,15 @@ function chooseAbsorb(units, options, count) {
     .map((u) => u.id);
 }
 
+// Should a bot accept a draw? Yes if it is clearly behind, or the match is stuck and it is not ahead.
+// Health is counted as "units worth of HP" (0 to 3), so strong and weak decks are judged alike.
+function wantsDraw(game, me) {
+  const health = (mine) => game.units.filter((u) => (u.owner === me) === mine)
+    .reduce((sum, u) => sum + u.hp / u.maxHp, 0);
+  const lead = health(true) - health(false);
+  return lead <= -0.75 || (game.turnsSinceDamage >= 12 && lead <= 0);
+}
+
 function run(game, me, action) {
   if (action.kind === 'move') return applyMove(game, me, action.args);
   if (action.kind === 'attack') return applyAttack(game, me, action.args);
@@ -185,4 +194,4 @@ function chooseAction(game, me, profile, random = Math.random) {
   return close[Math.floor(random() * close.length)].action;
 }
 
-module.exports = { chooseAction, chooseAbsorb };
+module.exports = { chooseAction, chooseAbsorb, wantsDraw };

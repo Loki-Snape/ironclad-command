@@ -2,7 +2,7 @@ const { calculateElo } = require('../utils/elo');
 const pool = require('../config/db');
 const { createUnit, DEFAULT_SQUAD, validateDeck, getAbility, getThreatRange, hasHealTarget, planBlastAbsorption } = require('../config/units');
 const { applyMove, applyAttack, applyHeal, applyEndTurn, applyDetonate, finishDetonation } = require('../engine/actions');
-const { chooseAction, chooseAbsorb } = require('../engine/botAI');
+const { chooseAction, chooseAbsorb, wantsDraw } = require('../engine/botAI');
 const { profileFor } = require('../engine/botProfiles');
 const { findPair, botDelayMs } = require('../engine/matchmaking');
 
@@ -145,7 +145,7 @@ function initGameSockets(io) {
       }, DRAW_OFFER_TIMEOUT_MS);
       pendingDrawOffers[roomId] = { from: senderId, timer };
       io.to(roomId).emit('DRAW_OFFERED', { from: senderId });
-      botDeclineDraw(io, roomId, senderId);
+      botAnswerDraw(io, roomId, senderId);
     });
 
     socket.on('RESPOND_DRAW', ({ roomId, accept }) => {
@@ -664,12 +664,22 @@ function botAnswerChoice(io, roomId, defenderId) {
   }, 1500 + Math.random() * 2000);
 }
 
-function botDeclineDraw(io, roomId, senderId) {
+function botAnswerDraw(io, roomId, senderId) {
   if (!botRooms[roomId]) return;
   setTimeout(() => {
     const offer = pendingDrawOffers[roomId];
-    if (!offer || offer.from !== senderId) return;
+    const game = activeGames[roomId];
+    if (!offer || offer.from !== senderId || !game || !botRooms[roomId] || endingRooms.has(roomId)) return;
+    // Wait for a pending blast choice to finish before judging the position.
+    if (pendingChoices[roomId]) {
+      botAnswerDraw(io, roomId, senderId);
+      return;
+    }
     clearDrawOffer(roomId);
+    if (wantsDraw(game, botRooms[roomId].userId)) {
+      endGameDraw(io, roomId, game, 'agreement');
+      return;
+    }
     const stats = drawOfferStats[roomId]?.[senderId];
     if (stats) stats.blockedUntilOwnTurns = DRAW_OFFER_COOLDOWN_TURNS;
     io.to(roomId).emit('DRAW_DECLINED');

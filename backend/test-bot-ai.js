@@ -1,6 +1,6 @@
 const { createUnit, planBlastAbsorption, UNIT_TYPES } = require('./config/units');
 const { applyMove, applyAttack, applyHeal, applyDetonate, finishDetonation, applyEndTurn } = require('./engine/actions');
-const { chooseAction, chooseAbsorb } = require('./engine/botAI');
+const { chooseAction, chooseAbsorb, wantsDraw } = require('./engine/botAI');
 const { PROFILES, profileFor } = require('./engine/botProfiles');
 const { BOTS } = require('./utils/botHistory');
 
@@ -108,6 +108,17 @@ const middle = series('Jai', 'IronVeer');
 check('9. Jai wins more than he loses against IronVeer', middle.wins > middle.losses);
 check('10. No illegal action in any match', easy.illegal + middle.illegal === 0);
 check('11. Every decision takes under 1.5 seconds (slowest ' + slowest + ' ms)', slowest < 1500);
+
+const squad = (owner) => ['Assault', 'Sniper', 'Support'].map((t, i) => unit(t, owner + '_' + i, owner, i, owner === 1 ? 0 : 10));
+g = makeGame([...squad(1), ...squad(2)]);
+check('12. A bot declines a draw in an even, fresh match', wantsDraw(g, 1) === false);
+g.units[0].hp = 0;
+check('13. A bot accepts when a unit behind, not when a unit ahead', wantsDraw(g, 1) === true && wantsDraw(g, 2) === false);
+g = makeGame([...squad(1), ...squad(2)]);
+g.turnsSinceDamage = 12;
+check('14. A bot accepts in a stuck even match', wantsDraw(g, 1) === true);
+g.units[3].hp = 50;
+check('15. A bot that is ahead declines even when stuck', wantsDraw(g, 1) === false);
 
 console.log('Summary: ' + passed + ' passed, ' + failed + ' failed');
 process.exitCode = failed > 0 ? 1 : 0;
