@@ -1,6 +1,6 @@
 const { calculateElo } = require('../utils/elo');
 const pool = require('../config/db');
-const { createUnit, getUnitConfig, DEFAULT_SQUAD, getAttackProfile, isValidMove, getAbility, getThreatRange, resolveDetonation, resolveHeal, hasHealTarget, absorbsAfterDamage, planAttackRedirect, planBlastAbsorption } = require('../config/units');
+const { createUnit, getUnitConfig, DEFAULT_SQUAD, validateDeck, getAttackProfile, isValidMove, getAbility, getThreatRange, resolveDetonation, resolveHeal, hasHealTarget, absorbsAfterDamage, planAttackRedirect, planBlastAbsorption } = require('../config/units');
 
 let matchmakingQueue = [];
 const pendingTosses = {};
@@ -67,14 +67,7 @@ function initGameSockets(io) {
         if (ioP1) ioP1.join(roomId);
         if (ioP2) ioP2.join(roomId);
 
-        const gameSetup = {
-          units: [
-            ...DEFAULT_SQUAD.map((type, i) => createUnit(type, 'p1_' + (i + 1), p1.userId, P1_SPAWNS[i][0], P1_SPAWNS[i][1])),
-            ...DEFAULT_SQUAD.map((type, i) => createUnit(type, 'p2_' + (i + 1), p2.userId, P2_SPAWNS[i][0], P2_SPAWNS[i][1]))
-          ]
-        };
-
-        pendingTosses[roomId] = { players: { p1, p2 }, guesses: {}, gameSetup };
+        pendingTosses[roomId] = { players: { p1, p2 }, guesses: {}, decks: Promise.all([loadDeck(p1.userId), loadDeck(p2.userId)]) };
         loadPlayerInfo(roomId, [p1.userId, p2.userId]);
 
         io.to(roomId).emit('TOSS_START', {
@@ -92,9 +85,9 @@ function initGameSockets(io) {
       matchmakingQueue = matchmakingQueue.filter(p => p.socketId !== socket.id);
     });
 
-    socket.on('SUBMIT_GUESS', ({ roomId, guess }) => {
+    socket.on('SUBMIT_GUESS', async ({ roomId, guess }) => {
       const toss = pendingTosses[roomId];
-      if (!toss) return;
+      if (!toss || toss.resolving) return;
       const clampedGuess = Math.max(1, Math.min(100, parseInt(guess, 10) || 1));
       toss.guesses[socket.userId] = clampedGuess;
 
@@ -111,11 +104,18 @@ function initGameSockets(io) {
         else if (p2Diff < p1Diff) winnerId = p2Id;
         else winnerId = Math.random() < 0.5 ? p1Id : p2Id;
 
+        toss.resolving = true;
+        const [p1Deck, p2Deck] = await toss.decks;
+        if (pendingTosses[roomId] !== toss) return; // cancelled while the decks were loading
+
         activeGames[roomId] = {
           players: toss.players,
           turn: winnerId,
           actionPoints: 3,
-          units: toss.gameSetup.units,
+          units: [
+            ...buildSquad(p1Deck, 'p1', p1Id, P1_SPAWNS),
+            ...buildSquad(p2Deck, 'p2', p2Id, P2_SPAWNS)
+          ],
           actionsThisTurn: 0,
           damageThisTurn: false,
           idleTurns: 0,
@@ -522,6 +522,23 @@ function initGameSockets(io) {
   });
 }
 
+// The player's saved deck, or the default squad if there is none or it cannot be read.
+async function loadDeck(userId) {
+  try {
+    const result = await pool.query('SELECT slot1, slot2, slot3 FROM user_decks WHERE user_id = $1', [userId]);
+    const row = result.rows[0];
+    const deck = row ? [row.slot1, row.slot2, row.slot3] : null;
+    if (deck && validateDeck(deck).ok) return deck;
+  } catch (error) {
+    console.error('loadDeck error:', error.message);
+  }
+  return DEFAULT_SQUAD;
+}
+
+function buildSquad(deck, prefix, owner, spawns) {
+  return deck.map((type, i) => createUnit(type, prefix + '_' + (i + 1), owner, spawns[i][0], spawns[i][1]));
+}
+
 async function loadPlayerInfo(roomId, userIds) {
   try {
     const info = {};
@@ -690,7 +707,7 @@ function positionKey(game) {
   const parts = game.units
     .filter(u => u.hp > 0)
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-    .map(u => u.id + ':' + u.x + ',' + u.y + ':' + u.hp);
+    .map(u => [u.id, u.x, u.y, u.hp, u.ammo, u.healsLeft, u.absorbsLeft, u.revive ? u.revive.unitId + '/' + u.revive.count : ''].join(':'));
   return game.turn + '|' + parts.join(';');
 }
 
