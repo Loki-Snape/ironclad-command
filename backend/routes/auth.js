@@ -4,6 +4,10 @@ const pool = require('../config/db');
 const bcrypt = require('bcryptjs');
 const { UNIT_TYPES, DEFAULT_SQUAD, validateDeck } = require('../config/units');
 const { createSocketToken } = require('../utils/socketToken');
+const { createLimiter } = require('../utils/rateLimit');
+
+const loginFailures = createLimiter(10, 5 * 60 * 1000); // per username
+const signups = createLimiter(30, 10 * 60 * 1000);      // all users together
 
 // POST /signup
 router.post('/signup', async (req, res) => {
@@ -15,6 +19,9 @@ router.post('/signup', async (req, res) => {
     }
     if (!password || typeof password !== 'string' || password.length < 6) {
       return res.status(400).json({ success: false, error: 'Password must be at least 6 characters' });
+    }
+    if (!signups.hit('all')) {
+      return res.status(429).json({ success: false, error: 'Too many new accounts. Try again in a few minutes.' });
     }
     // check if username exists
     const existing = await pool.query('SELECT id FROM users WHERE username = $1', [username]);
@@ -43,16 +50,23 @@ router.post('/signup', async (req, res) => {
 router.post('/login', async (req, res) => {
   try {
     const { username, password } = req.body;
+    const key = String(username).toLowerCase();
+    if (loginFailures.blocked(key)) {
+      return res.status(429).json({ success: false, error: 'Too many failed logins. Try again in 5 minutes.' });
+    }
     const userResult = await pool.query('SELECT * FROM users WHERE username = $1', [username]);
     if (userResult.rowCount === 0) {
+      loginFailures.hit(key);
       return res.status(401).json({ success: false, error: 'Invalid username or password' });
     }
     const user = userResult.rows[0];
     const passwordMatch = await bcrypt.compare(password, user.password_hash);
     if (!passwordMatch) {
+      loginFailures.hit(key);
       return res.status(401).json({ success: false, error: 'Invalid username or password' });
     }
     // store in session
+    loginFailures.reset(key);
     req.session.userId = user.id;
     req.session.username = user.username;
     const responseUser = {

@@ -7,6 +7,7 @@ const { profileFor } = require('../engine/botProfiles');
 const { findPair, botDelayMs } = require('../engine/matchmaking');
 const { balanceBots } = require('../engine/botBalance');
 const { verifySocketToken } = require('../utils/socketToken');
+const { createLimiter } = require('../utils/rateLimit');
 
 // Local tests only: lets a socket without a token name its own userId. Ignored in production.
 const ALLOW_TEST_SOCKETS = process.env.ALLOW_TEST_SOCKETS === 'true' && process.env.NODE_ENV !== 'production';
@@ -63,6 +64,14 @@ function initGameSockets(io) {
   });
   io.on('connection', (socket) => {
     console.log('Socket connected:', socket.id);
+
+    // Drops floods, and events without a payload object (a handler would crash on them).
+    const events = createLimiter(30, 5000);
+    socket.use(([event, payload], next) => {
+      if (!events.hit('all')) return;
+      if (event !== 'CANCEL_MATCH' && (!payload || typeof payload !== 'object')) return;
+      next();
+    });
 
     // The identity comes from the token, never from the payload.
     socket.use(([event, payload], next) => {
