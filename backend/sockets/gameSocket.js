@@ -1,6 +1,6 @@
 const { calculateElo } = require('../utils/elo');
 const pool = require('../config/db');
-const { createUnit, getUnitConfig, DEFAULT_SQUAD, getAttackProfile, isValidMove } = require('../config/units');
+const { createUnit, getUnitConfig, DEFAULT_SQUAD, getAttackProfile, isValidMove, getAbility, getThreatRange, resolveDetonation } = require('../config/units');
 
 let matchmakingQueue = [];
 const pendingTosses = {};
@@ -291,7 +291,56 @@ function initGameSockets(io) {
       if (!game || endingRooms.has(roomId) || game.turn !== socket.userId) return;
       const unit = game.units.find(u => u.id === unitId && u.owner === socket.userId);
       if (!unit || unit.hp <= 0) return;
-      socket.emit('ABILITY_REJECTED', { unitId, abilityId, reason: 'not_implemented' });
+      const ability = getAbility(unit.type, abilityId);
+      if (!ability || abilityId !== 'detonate') {
+        socket.emit('ABILITY_REJECTED', { unitId, abilityId, reason: 'not_implemented' });
+        return;
+      }
+      if (!target || !Number.isInteger(target.x) || !Number.isInteger(target.y)) {
+        socket.emit('ABILITY_REJECTED', { unitId, abilityId, reason: 'bad_target' });
+        return;
+      }
+      if (game.actionPoints < ability.cost) {
+        socket.emit('ABILITY_REJECTED', { unitId, abilityId, reason: 'not_enough_ap' });
+        return;
+      }
+      const result = resolveDetonation(unit, target.x, target.y, game.units, GRID_SIZE);
+      if (!result.ok) {
+        socket.emit('ABILITY_REJECTED', { unitId, abilityId, reason: result.reason });
+        return;
+      }
+      const blastFrom = { x: unit.x, y: unit.y };
+      unit.x = result.blastX;
+      unit.y = result.blastY;
+      const victims = [];
+      for (const hit of result.hits) {
+        const victim = game.units.find(u => u.id === hit.unitId);
+        victim.hp = hit.hpAfter;
+        victims.push({ victim, hit });
+      }
+      unit.hp = 0;
+      game.actionPoints -= ability.cost;
+      game.actionsThisTurn += 1;
+      if (result.hits.length > 0) game.damageThisTurn = true;
+      io.to(roomId).emit('STATE_UPDATED', game);
+      addLog(io, roomId, { type: 'detonate', owner: unit.owner, unitId: unit.id, unitType: unit.type, from: blastFrom, to: { x: result.blastX, y: result.blastY } });
+      for (const { victim, hit } of victims) {
+        addLog(io, roomId, { type: 'blast_hit', unitId: victim.id, unitType: victim.type, owner: victim.owner, enemy: hit.enemy, damage: hit.damage, hpBefore: hit.hpBefore, hpAfter: hit.hpAfter });
+      }
+      for (const { victim } of victims) {
+        if (victim.hp <= 0) addLog(io, roomId, { type: 'destroyed', unitId: victim.id, unitType: victim.type, owner: victim.owner });
+      }
+      addLog(io, roomId, { type: 'destroyed', unitId: unit.id, unitType: unit.type, owner: unit.owner });
+      const p1Alive = game.units.some(u => u.owner === game.players.p1.userId && u.hp > 0);
+      const p2Alive = game.units.some(u => u.owner === game.players.p2.userId && u.hp > 0);
+      if (!p1Alive && !p2Alive) {
+        console.log('Draw (mutual_destruction) in room', roomId);
+        endGameDraw(io, roomId, game, 'mutual_destruction');
+      } else if (!p1Alive || !p2Alive) {
+        const winnerId = p1Alive ? game.players.p1.userId : game.players.p2.userId;
+        const loserId = p1Alive ? game.players.p2.userId : game.players.p1.userId;
+        endGame(io, roomId, game, winnerId, loserId);
+      }
     });
 
     // DEBUG ONLY: remove before final hardening commit
@@ -301,6 +350,26 @@ function initGameSockets(io) {
       if (!game) return;
       if (socket.userId !== game.players.p1.userId && socket.userId !== game.players.p2.userId) return;
       endGameDraw(io, roomId, game, 'debug');
+    });
+
+    // DEBUG ONLY: remove before final hardening commit (#23)
+    socket.on('DEBUG_SET_UNITS', ({ roomId, units, actionPoints }) => {
+      if (process.env.ENABLE_DEBUG_DRAW !== 'true') return;
+      const game = activeGames[roomId];
+      if (!game || !Array.isArray(units)) return;
+      if (socket.userId !== game.players.p1.userId && socket.userId !== game.players.p2.userId) return;
+      try {
+        game.units = units.map((u) => {
+          const unit = createUnit(u.type, u.id, u.owner, u.x, u.y);
+          if (typeof u.hp === 'number') unit.hp = u.hp;
+          return unit;
+        });
+      } catch (error) {
+        console.error('DEBUG_SET_UNITS error:', error.message);
+        return;
+      }
+      if (typeof actionPoints === 'number') game.actionPoints = actionPoints;
+      io.to(roomId).emit('STATE_UPDATED', game);
     });
 
     socket.on('REJOIN_GAME', ({ userId }) => {
@@ -477,13 +546,14 @@ function hasLegalAction(game, userId) {
   const enemies = game.units.filter(u => u.owner !== userId && u.hp > 0);
   const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   for (const u of mine) {
+    if (getAbility(u.type, 'detonate')) return true; // a bomber can always detonate
     for (const [dx, dy] of dirs) {
       const nx = u.x + dx;
       const ny = u.y + dy;
       if (nx < 0 || nx >= GRID_SIZE || ny < 0 || ny >= GRID_SIZE) continue;
       if (!game.units.some(o => o.x === nx && o.y === ny)) return true; // any unit, alive or dead, blocks a cell
     }
-    if (enemies.some(e => Math.abs(u.x - e.x) + Math.abs(u.y - e.y) <= getAttackProfile(u).range)) return true;
+    if (enemies.some(e => Math.abs(u.x - e.x) + Math.abs(u.y - e.y) <= getThreatRange(u))) return true;
   }
   return false;
 }
@@ -499,7 +569,7 @@ function enemyCanEverAttack(game, userId) {
     const queue = [[e.x, e.y]];
     while (queue.length > 0) {
       const [cx, cy] = queue.shift();
-      if (targets.some(t => Math.abs(cx - t.x) + Math.abs(cy - t.y) <= getAttackProfile(e).range)) return true;
+      if (targets.some(t => Math.abs(cx - t.x) + Math.abs(cy - t.y) <= getThreatRange(e))) return true;
       for (const [dx, dy] of dirs) {
         const nx = cx + dx;
         const ny = cy + dy;

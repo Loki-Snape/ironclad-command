@@ -12,7 +12,7 @@ function unit(id, owner, type, x, y, hp) {
     x,
     y,
     atk: 35,
-    range: type === 'Sniper' ? 3 : type === 'Support' ? 2 : 1,
+    range: type === 'Sniper' || type === 'SuicideBomber' ? 3 : type === 'Support' ? 2 : 1,
   };
 }
 
@@ -102,6 +102,34 @@ const test5 = {
 };
 check('Test 5: Both players trapped far apart - p1 is dead', isDead(test5, 1), true);
 check('Test 5: Both players trapped far apart - p2 is dead', isDead(test5, 2), true);
+
+// 6. Trapped Assault vs a Suicide Bomber (range 3): the bomber can reach it, so p1 is not dead
+const test6 = {
+  players,
+  units: [
+    unit('a1', 1, 'Assault', 2, 1, 100),
+    unit('b1', 2, 'SuicideBomber', 4, 0, 50),
+    unit('g1', 1, 'Assault', 2, 0, 0),
+    unit('g2', 1, 'Assault', 1, 1, 0),
+    unit('g3', 1, 'Assault', 3, 1, 0),
+    unit('g4', 1, 'Assault', 2, 2, 0),
+  ],
+};
+check('Test 6: Trapped Assault vs Suicide Bomber - p1 is not dead', isDead(test6, 1), false);
+
+// 7. A trapped Suicide Bomber can still detonate, so p1 is not dead even though no enemy can reach it
+const test7 = {
+  players,
+  units: [
+    unit('a1', 1, 'SuicideBomber', 2, 1, 50),
+    unit('b1', 2, 'Assault', 4, 0, 100),
+    unit('g1', 1, 'Assault', 2, 0, 0),
+    unit('g2', 1, 'Assault', 1, 1, 0),
+    unit('g3', 1, 'Assault', 3, 1, 0),
+    unit('g4', 1, 'Assault', 2, 2, 0),
+  ],
+};
+check('Test 7: Trapped Suicide Bomber can still detonate - p1 is not dead', isDead(test7, 1), false);
 
 console.log(`Summary: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);
