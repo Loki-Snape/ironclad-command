@@ -9,6 +9,7 @@ import ProfileScreen from './components/ProfileScreen';
 import LiveGamesScreen from './components/LiveGamesScreen';
 import SpectatorScreen from './components/SpectatorScreen';
 import HowToPlayScreen from './components/HowToPlayScreen';
+import AlmanacScreen from './components/AlmanacScreen';
 import { checkSession, logout } from './api/auth';
 import { socket } from './socket';
 
@@ -40,6 +41,7 @@ function App() {
   const userIdRef = useRef(null);
   const [watchRoomId, setWatchRoomId] = useState(null);
   const [showHelp, setShowHelp] = useState(false);
+  const [showAlmanac, setShowAlmanac] = useState(false);
   const watchingRef = useRef(false);
   useEffect(() => { watchingRef.current = screen === 'watch'; }, [screen]);
   const refreshUser = () => { checkSession().then((u) => { if (u) setUser(u); }).catch(() => {}); };
@@ -70,6 +72,7 @@ function App() {
       setGameData({ roomId: payload.roomId, gameState: payload.gameState, opponentDisconnected: payload.opponentDisconnected, pendingDrawOffer: payload.pendingDrawOffer, log: payload.log || [], playerInfo: payload.playerInfo || {}, pendingChoice: payload.pendingChoice });
       setBattleKey((k) => k + 1);
       setShowHelp(false);
+      setShowAlmanac(false);
       setScreen('battle');
     };
     const onRejoinFailed = () => {
@@ -186,12 +189,16 @@ function App() {
     );
   }
 
+  if (showAlmanac && screen === 'home') {
+    return <AlmanacScreen onBack={() => setShowAlmanac(false)} />;
+  }
+
   if (showHelp && screen === 'home') {
     return <HowToPlayScreen onBack={() => setShowHelp(false)} />;
   }
 
   if (!user) {
-    return <AuthScreen onHowToPlay={() => setShowHelp(true)} onAuthSuccess={(u) => { setUser(u); userIdRef.current = u.id; setScreen('home'); }} />;
+    return <AuthScreen onAlmanac={() => setShowAlmanac(true)} onHowToPlay={() => setShowHelp(true)} onAuthSuccess={(u) => { setUser(u); userIdRef.current = u.id; setScreen('home'); }} />;
   }
 
   if (screen === 'notice' && notice) {
@@ -382,6 +389,7 @@ function App() {
       onPlayBots={() => { setPractice(true); setScreen('matchmaking'); }}
       onWatchLive={() => setScreen('live')}
       onHowToPlay={() => setShowHelp(true)}
+      onAlmanac={() => setShowAlmanac(true)}
       onViewLeaderboard={() => setScreen('leaderboard')}
       onViewProfile={() => setScreen('profile')}
       onLogout={handleLogout}

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { signup, login } from '../api/auth';
 
-export default function AuthScreen({ onAuthSuccess, onHowToPlay }) {
+export default function AuthScreen({ onAuthSuccess, onHowToPlay, onAlmanac }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [isSignup, setIsSignup] = useState(false);
@@ -58,6 +58,9 @@ export default function AuthScreen({ onAuthSuccess, onHowToPlay }) {
         </div>
         <button type="button" className="block w-full text-center text-sm text-gray-400 underline hover:text-[#00D2FF]" onClick={onHowToPlay}>
           New here? How to play
+        </button>
+        <button type="button" className="block w-full text-center text-sm text-gray-400 underline hover:text-[#00D2FF]" onClick={onAlmanac}>
+          Unit almanac
         </button>
       </div>
     </div>

@@ -348,9 +348,21 @@ straight to Render, so the session cookie does not reach it.
 
 None of these are built yet.
 
-- In-game live chat between players (and spectators)
-- New troop ideas: more mech types with new abilities
-- Match replays
+**Upcoming troops**
+
+- **Engineer:** builds a temporary barrier that blocks movement.
+- **Scout:** moves 2 tiles for 1 AP but hits weakly.
+- **Artillery:** very long range, but cannot hit enemies next to it.
+
+**Practice bot levels**
+
+- More bots in Play with Bots, from Beginner up to the hardest, so players
+  can improve step by step.
+
+**Other**
+
+- In-game live chat between players (and spectators).
+- Match replays.
 
 ---
 
