@@ -17,6 +17,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
   // Initialise from the snapshot we received when the screen was shown
   const [game, setGame] = useState(gameData.gameState);
   const [selectedUnit, setSelectedUnit] = useState(null);
+  const [actionMode, setActionMode] = useState('all'); // 'all' | 'move' | 'attack' | 'ability'
   const [opponentGone, setOpponentGone] = useState(
     gameData.opponentDisconnected ? { secondsLeft: gameData.opponentDisconnected.secondsLeft } : null
   );
@@ -73,6 +74,11 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
       socket.off('GAME_DRAW', handleGameDraw);
     };
   }, [onGameOver, onGameDraw, currentUserId, game.players]);
+
+  // Going back to "show all" whenever a different unit is selected or the selection is cleared
+  useEffect(() => {
+    setActionMode('all');
+  }, [selectedUnit]);
 
   // Auto end turn when action points deplete
   useEffect(() => {
@@ -150,6 +156,16 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
     };
   }, []);
 
+  useEffect(() => {
+    const onAbilityRejected = ({ reason }) => {
+      showDrawNotice(reason === 'not_implemented' ? 'That ability is not available yet.' : 'Ability could not be used.');
+    };
+    socket.on('ABILITY_REJECTED', onAbilityRejected);
+    return () => {
+      socket.off('ABILITY_REJECTED', onAbilityRejected);
+    };
+  }, []);
+
   // ---------------------------------------------------------------------
   // Helper functions
   // ---------------------------------------------------------------------
@@ -183,6 +199,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
 
   // Move validation – exactly one tile away, empty, owned unit, and player's turn
   const isValidMoveTarget = (x, y) => {
+    if (actionMode === 'attack' || actionMode === 'ability') return false;
     if (!selectedUnit) return false;
     const unit = game.units.find((u) => u.id === selectedUnit);
     if (!unit) return false;
@@ -193,6 +210,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
 
   // Attack validation – enemy unit alive and within attacker's range
   const isValidAttackTarget = (enemy) => {
+    if (actionMode === 'move' || actionMode === 'ability') return false;
     if (!selectedUnit) return false;
     const attacker = game.units.find((u) => u.id === selectedUnit);
     if (!attacker) return false;
@@ -219,6 +237,21 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
     // Deselect if clicking the selected unit again
     if (unit && unit.id === selectedUnit) {
       setSelectedUnit(null);
+      return;
+    }
+
+    // Ability mode: send the click to the server as an ability target (the server decides if it is valid)
+    if (actionMode === 'ability') {
+      const meta = getUnitMeta(game.units.find((u) => u.id === selectedUnit)?.type);
+      const ability = meta.abilities?.[0];
+      if (ability) {
+        socket.emit('USE_ABILITY', {
+          roomId: gameData.roomId,
+          unitId: selectedUnit,
+          abilityId: ability.id,
+          target: { x, y, unitId: unit ? unit.id : null },
+        });
+      }
       return;
     }
 
@@ -425,6 +458,32 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
           )}
         </div>
       </div>
+
+      <div className="w-full max-w-md mt-4 flex items-center justify-center gap-2">
+        {[
+          { mode: 'move', label: 'MOVE' },
+          { mode: 'attack', label: 'ATTACK' },
+          { mode: 'ability', label: 'ABILITY' },
+        ].map(({ mode, label }) => {
+          const hasAbilities = selectedInfo ? (getUnitMeta(selectedInfo.type).abilities?.length ?? 0) > 0 : false;
+          const disabled = !selectedInfo || !isCurrentPlayerTurn() || (mode === 'ability' && !hasAbilities);
+          const active = actionMode === mode;
+          return (
+            <button
+              key={mode}
+              disabled={disabled}
+              title={mode === 'ability' && selectedInfo && !hasAbilities ? 'This unit has no abilities' : ''}
+              className={`px-3 py-1.5 rounded text-sm border ${active ? 'bg-[#00D2FF] text-[#0B0E14] border-[#00D2FF] font-semibold' : 'bg-[#1A202C] text-[#00D2FF] border-cyan-500/20'} ${disabled ? 'opacity-40 cursor-not-allowed' : ''}`}
+              onClick={() => setActionMode(active ? 'all' : mode)}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-gray-500 text-xs mt-1">
+        {actionMode === 'all' ? 'Showing all actions' : `Showing ${actionMode} only. Click ${actionMode.toUpperCase()} again to show all.`}
+      </p>
 
       <div className="w-full max-w-md mt-4 bg-[#1A202C] border border-cyan-500/20 rounded-lg p-3 min-h-[5.5rem]">
         {selectedInfo ? (
