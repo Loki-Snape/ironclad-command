@@ -10,6 +10,7 @@ import LiveGamesScreen from './components/LiveGamesScreen';
 import SpectatorScreen from './components/SpectatorScreen';
 import HowToPlayScreen from './components/HowToPlayScreen';
 import AlmanacScreen from './components/AlmanacScreen';
+import FeedbackScreen from './components/FeedbackScreen';
 import { checkSession, logout } from './api/auth';
 import { socket } from './socket';
 
@@ -373,6 +374,10 @@ function App() {
     return <SpectatorScreen key={watchRoomId} roomId={watchRoomId} onBack={() => setScreen('live')} />;
   }
 
+  if (screen === 'feedback') {
+    return <FeedbackScreen onBack={() => setScreen('home')} />;
+  }
+
   if (screen === 'profile') {
     return (
       <ProfileScreen
@@ -391,6 +396,7 @@ function App() {
       onHowToPlay={() => setShowHelp(true)}
       onAlmanac={() => setShowAlmanac(true)}
       onViewLeaderboard={() => setScreen('leaderboard')}
+      onFeedback={() => setScreen('feedback')}
       onViewProfile={() => setScreen('profile')}
       onLogout={handleLogout}
     />

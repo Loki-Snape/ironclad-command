@@ -84,3 +84,15 @@ export async function getMatchHistory(userId) {
   if (!res.ok) throw new Error(data.error || 'Failed to load match history');
   return data.matches;
 }
+
+// Send a bug report or feedback
+export async function sendFeedback(type, message) {
+  const res = await fetch(`${API_URL}/auth/feedback`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ type, message })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Could not send your message');
+}

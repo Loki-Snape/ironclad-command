@@ -1,4 +1,4 @@
-function HomeScreen({ user, onFindMatch, onPlayBots, onWatchLive, onViewLeaderboard, onViewProfile, onHowToPlay, onAlmanac, onLogout }) {
+function HomeScreen({ user, onFindMatch, onPlayBots, onWatchLive, onViewLeaderboard, onViewProfile, onHowToPlay, onAlmanac, onFeedback, onLogout }) {
   const secondary = 'w-full bg-[#1A202C] border px-4 py-2 rounded hover:bg-[#252b3d] transition';
   const blue = secondary + ' border-cyan-500/20 text-[#00D2FF]';
 
@@ -39,6 +39,9 @@ function HomeScreen({ user, onFindMatch, onPlayBots, onWatchLive, onViewLeaderbo
           <button className={blue + ' text-sm'} onClick={onHowToPlay}>HOW TO PLAY</button>
           <button className={blue + ' text-sm'} onClick={onAlmanac}>ALMANAC</button>
         </div>
+        <button className="text-sm text-gray-400 underline py-1 hover:text-[#00D2FF]" onClick={onFeedback}>
+          Report a bug or give feedback
+        </button>
       </div>
     </div>
   );
