@@ -13,6 +13,13 @@ const ROOM_KEY = 'ironclad_active_room';
 const saveRoom = (roomId) => { try { sessionStorage.setItem(ROOM_KEY, String(roomId)); } catch { /* ignore */ } };
 const clearRoom = () => { try { sessionStorage.removeItem(ROOM_KEY); } catch { /* ignore */ } };
 const hasRoom = () => { try { return !!sessionStorage.getItem(ROOM_KEY); } catch { return false; } };
+const DRAW_REASON_TEXT = {
+  mutual_skip: 'Both players passed their turns twice in a row.',
+  no_damage: 'No damage was dealt for too many turns.',
+  repetition: 'The same position repeated too many times.',
+  no_moves: 'Neither side has any possible move.',
+  debug: 'Draw triggered by a debug command.',
+};
 
 function App() {
   const [user, setUser] = useState(null);
@@ -21,9 +28,11 @@ function App() {
   const [tossData, setTossData] = useState(null);
   const [gameData, setGameData] = useState(null);
   const [gameResult, setGameResult] = useState(null);
+  const [drawResult, setDrawResult] = useState(null);
   const [notice, setNotice] = useState(null);   // { title, message } for the 'notice' screen
   const [battleKey, setBattleKey] = useState(0);
   const userIdRef = useRef(null);
+  const refreshUser = () => { checkSession().then((u) => { if (u) setUser(u); }).catch(() => {}); };
 
   useEffect(() => {
     checkSession()
@@ -52,10 +61,11 @@ function App() {
       setScreen('battle');
     };
     const onRejoinFailed = () => {
+      refreshUser();
       clearRoom();
       setGameData(null);
       setTossData(null);
-      setNotice({ title: 'MATCH ENDED', message: 'Your previous match is no longer active. If you were away too long, it counted as a forfeit.' });
+      setNotice({ title: 'MATCH ENDED', message: 'Your previous match is no longer active. It may have ended in a forfeit or a draw while you were away.' });
       setScreen('notice');
     };
     const onMatchCancelled = ({ reason }) => {
@@ -95,6 +105,7 @@ function App() {
     setTossData(null);
     setGameData(null);
     setGameResult(null);
+    setDrawResult(null);
   };
 
   const handleGameStarted = (data) => {
@@ -105,13 +116,22 @@ function App() {
 
   const handleGameOver = (result) => {
     clearRoom();
+    refreshUser();
     setGameResult(result);
     setScreen('gameover');
+  };
+
+  const handleGameDraw = (result) => {
+    clearRoom();
+    refreshUser();
+    setDrawResult(result);
+    setScreen('draw');
   };
 
   const handlePlayAgain = () => {
     setGameData(null);
     setGameResult(null);
+    setDrawResult(null);
     setTossData(null);
     setNotice(null);
     clearRoom();
@@ -121,6 +141,7 @@ function App() {
   const handleGoHome = () => {
     setGameData(null);
     setGameResult(null);
+    setDrawResult(null);
     setTossData(null);
     setNotice(null);
     clearRoom();
@@ -177,6 +198,7 @@ function App() {
         gameData={gameData}
         currentUserId={user.id}
         onGameOver={handleGameOver}
+        onGameDraw={handleGameDraw}
       />
     );
   }
@@ -208,6 +230,43 @@ function App() {
           {change != null && (
             <p className="text-lg font-semibold" style={{ color: positive ? '#00FF66' : '#FF2E63' }}>
               {positive ? `+${change}` : `${change}`} ELO
+            </p>
+          )}
+          <div className="flex gap-3 mt-4">
+            <button
+              className="bg-[#00D2FF] text-[#0B0E14] font-semibold px-6 py-3 rounded-lg hover:bg-[#00B2FF] transition"
+              onClick={handlePlayAgain}
+            >
+              PLAY AGAIN
+            </button>
+            <button
+              className="bg-[#1A202C] border border-cyan-500/20 text-[#00D2FF] font-semibold px-6 py-3 rounded-lg hover:bg-[#252b3d] transition"
+              onClick={handleGoHome}
+            >
+              HOME
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (screen === 'draw' && drawResult) {
+    const drawChange = drawResult.isP1 ? drawResult.eloChanges?.p1 : drawResult.eloChanges?.p2;
+    return (
+      <div className="min-h-screen bg-[#0B0E14] flex items-center justify-center">
+        <button
+          className="fixed top-4 right-4 bg-[#1A202C] border border-cyan-500/20 text-[#FF2E63] text-sm px-3 py-1.5 rounded hover:bg-[#252b3d] transition z-50"
+          onClick={handleLogout}
+        >
+          Logout
+        </button>
+        <div className="text-center flex flex-col items-center">
+          <h1 className="text-5xl font-bold mb-4" style={{ color: '#FFB800' }}>DRAW</h1>
+          <p className="text-gray-300 mb-2 max-w-md">{DRAW_REASON_TEXT[drawResult.reason] || 'The match ended in a draw.'}</p>
+          {drawChange != null && (
+            <p className="text-lg font-semibold" style={{ color: drawChange > 0 ? '#00FF66' : drawChange < 0 ? '#FF2E63' : '#9CA3AF' }}>
+              {drawChange > 0 ? `+${drawChange}` : `${drawChange}`} ELO
             </p>
           )}
           <div className="flex gap-3 mt-4">

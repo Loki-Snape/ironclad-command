@@ -47,6 +47,7 @@ function ProfileScreen({ userId, onBack }) {
     elo_rating,
     wins,
     losses,
+    draws,
     matches_played,
     win_percent,
     loss_percent,
@@ -112,7 +113,7 @@ function ProfileScreen({ userId, onBack }) {
 
       {/* Wins/Losses line */}
       <p className="text-gray-400 text-center mt-6">
-        {wins} Wins — {losses} Losses
+        {wins} Wins — {losses} Losses — {draws ?? 0} Draws
       </p>
     </div>
   );

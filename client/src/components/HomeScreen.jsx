@@ -19,7 +19,7 @@ function HomeScreen({ user, onFindMatch, onViewLeaderboard, onViewProfile, onLog
       <div className="bg-[#1A202C] border border-cyan-500/20 rounded-lg p-6 mb-8 w-80">
         <h2 className="text-2xl font-semibold text-white mb-2">{user.username}</h2>
         <p className="text-[#00D2FF] mb-1">ELO Rating: {user.elo_rating}</p>
-        <p className="text-gray-400 text-sm">Wins: {user.wins} | Losses: {user.losses}</p>
+        <p className="text-gray-400 text-sm">Wins: {user.wins} | Losses: {user.losses} | Draws: {user.draws ?? 0}</p>
       </div>
 
        {/* Button Section */}

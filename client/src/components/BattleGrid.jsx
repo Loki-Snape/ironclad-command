@@ -9,7 +9,7 @@ import Grave from './Grave';
  *   - currentUserId: id of the logged‑in player
  *   - onGameOver: callback invoked with enriched payload when the server emits 'GAME_OVER'
  */
-export default function BattleGrid({ gameData, currentUserId, onGameOver }) {
+export default function BattleGrid({ gameData, currentUserId, onGameOver, onGameDraw }) {
   // Initialise from the snapshot we received when the screen was shown
   const [game, setGame] = useState(gameData.gameState);
   const [selectedUnit, setSelectedUnit] = useState(null);
@@ -46,13 +46,19 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver }) {
         isP1,
       });
     };
+    const handleGameDraw = (payload) => {
+      const isP1 = currentUserId === game.players?.p1?.userId;
+      onGameDraw({ reason: payload.reason, eloChanges: payload.eloChanges, isP1 });
+    };
     socket.on('STATE_UPDATED', handleStateUpdated);
     socket.on('GAME_OVER', handleGameOver);
+    socket.on('GAME_DRAW', handleGameDraw);
     return () => {
       socket.off('STATE_UPDATED', handleStateUpdated);
       socket.off('GAME_OVER', handleGameOver);
+      socket.off('GAME_DRAW', handleGameDraw);
     };
-  }, [onGameOver, currentUserId, game.players]);
+  }, [onGameOver, onGameDraw, currentUserId, game.players]);
 
   // Auto end turn when action points deplete
   useEffect(() => {
