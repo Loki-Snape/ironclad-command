@@ -4,8 +4,8 @@ import React from 'react';
 
 export default function Grave({ ownerColor }) {
   return (
-    <div className="relative flex items-center justify-center w-12 h-12" title="Destroyed mech">
-      <svg viewBox="0 0 48 48" className="w-12 h-12" aria-label="Destroyed mech">
+    <div className="relative flex items-center justify-center w-9 h-9" title="Destroyed mech">
+      <svg viewBox="0 0 48 48" className="w-9 h-9" aria-label="Destroyed mech">
         <path d="M14 40 V20 C14 12 19 8 24 8 C29 8 34 12 34 20 V40 Z" fill="#4A5568" stroke="#718096" strokeWidth="1.5" />
         <line x1="24" y1="15" x2="24" y2="29" stroke="#A0AEC0" strokeWidth="2" strokeLinecap="round" />
         <line x1="18.5" y1="21" x2="29.5" y2="21" stroke="#A0AEC0" strokeWidth="2" strokeLinecap="round" />

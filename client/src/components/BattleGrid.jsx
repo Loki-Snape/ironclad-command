@@ -4,6 +4,8 @@ import Grave from './Grave';
 import UnitIcon from './UnitIcon';
 import { UNIT_META, getUnitMeta } from '../config/unitMeta';
 
+const CELL = 44; // cell size in pixels
+
 /**
  * BattleGrid component renders the main 5x5 battlefield with HUD and legend.
  * Props:
@@ -240,12 +242,12 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
 
     return (
       <div
-        className="relative flex items-center justify-center w-12 h-12 rounded-full"
+        className="relative flex items-center justify-center w-9 h-9 rounded-full"
         style={{ backgroundColor: ownerColor, opacity: isDead ? 0.3 : 1 }}
       >
         <UnitIcon type={unit.type} />
         {/* Health bar */}
-        <div className="absolute bottom-0 left-1 right-1 h-1 bg-gray-700 rounded">
+        <div className="absolute -bottom-0.5 left-0 right-0 h-1.5 bg-gray-700 rounded">
           <div
             className="h-full rounded"
             style={{ width: `${hpRatio * 100}%`, backgroundColor: healthBarColor(hpRatio) }}
@@ -258,8 +260,9 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
   // ---------------------------------------------------------------------
   // Grid rendering
   // ---------------------------------------------------------------------
-  const rows = Array.from({ length: 5 }, (_, i) => i);
-  const cols = Array.from({ length: 5 }, (_, i) => i);
+  const gridSize = game?.gridSize || 11;
+  const rows = Array.from({ length: gridSize }, (_, i) => i);
+  const cols = Array.from({ length: gridSize }, (_, i) => i);
 
   // Determine player side color for "YOU ARE" indicator
   const youAreBlue = currentUserId === game?.players?.p1?.userId;
@@ -375,31 +378,34 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
       </div>
 
       {/* Grid */}
-      <div className="grid grid-cols-5 gap-1">
-        {rows.map((y) =>
-          cols.map((x) => {
-            const unit = getUnitAt(x, y);
-            const moveHighlight = isValidMoveTarget(x, y);
-            const attackHighlight = unit && isValidAttackTarget(unit);
-            return (
-              <div
-                key={`${x}-${y}`}
-                className={`w-20 h-20 flex items-center justify-center relative border border-cyan-500/20 bg-[#1A202C] cursor-pointer ${moveHighlight ? 'ring-2 ring-[#00FF66]' : ''} ${attackHighlight ? 'ring-2 ring-[#FFB800]' : ''}`}
-                onClick={() => handleCellClick(x, y)}
-              >
-                {/* optional coordinates */}
-                <span className="absolute inset-0 flex items-center justify-center text-xs text-gray-600 opacity-30">
-                  {x},{y}
-                </span>
-                {unit && renderUnit(unit)}
-                {/* selected unit outline */}
-                {selectedUnit && unit && unit.id === selectedUnit && (
-                  <div className="absolute inset-0 border-2 border-[#00FF66] rounded" />
-                )}
-              </div>
-            );
-          })
-        )}
+      <div className="w-full max-w-full overflow-x-auto pb-2">
+        <div className="grid w-max mx-auto" style={{ gridTemplateColumns: `repeat(${gridSize}, ${CELL}px)`, gap: '2px' }}>
+          {rows.map((y) =>
+            cols.map((x) => {
+              const unit = getUnitAt(x, y);
+              const moveHighlight = isValidMoveTarget(x, y);
+              const attackHighlight = unit && isValidAttackTarget(unit);
+              return (
+                <div
+                  key={`${x}-${y}`}
+                  className={`flex items-center justify-center relative border border-cyan-500/20 bg-[#1A202C] cursor-pointer ${moveHighlight ? 'ring-2 ring-[#00FF66]' : ''} ${attackHighlight ? 'ring-2 ring-[#FFB800]' : ''}`}
+                  style={{ width: CELL, height: CELL }}
+                  onClick={() => handleCellClick(x, y)}
+                >
+                  {/* optional coordinates */}
+                  <span className="absolute top-0 left-0.5 text-[8px] leading-none text-gray-600 opacity-40 pointer-events-none">
+                    {x},{y}
+                  </span>
+                  {unit && renderUnit(unit)}
+                  {/* selected unit outline */}
+                  {selectedUnit && unit && unit.id === selectedUnit && (
+                    <div className="absolute inset-0 border-2 border-[#00FF66] rounded" />
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
       </div>
 
       <div className="w-full max-w-md mt-4 bg-[#1A202C] border border-cyan-500/20 rounded-lg p-3 min-h-[5.5rem]">
