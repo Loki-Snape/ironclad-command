@@ -9,6 +9,16 @@ const UNIT_TYPES = {
     abilities: Object.freeze([Object.freeze({ id: 'detonate', label: 'Detonate', cost: 3, allyDamage: 50 })]),
     ammo: null, emptyAmmo: null, firstMoveSteps: 1,
   }),
+  // Doctor: only 3 normal attacks in total (range 1, 2 AP; damage 25, 25, then 15), tracked with `ammo`.
+  // The heal ability costs 2 AP, targets a directly adjacent ally, and there are maxHeals heals per match
+  // (revive heals count). See resolveHeal below.
+  Doctor: Object.freeze({
+    hp: 60, atk: 25, range: 1, moveCost: 1, attackCost: 2,
+    abilities: Object.freeze([Object.freeze({ id: 'heal', label: 'Heal', cost: 2 })]),
+    ammo: 3, emptyAmmo: null, firstMoveSteps: 1,
+    attackSchedule: Object.freeze([25, 25, 15]),
+    maxHeals: 3,
+  }),
 };
 
 const DEFAULT_SQUAD = ['Assault', 'Sniper', 'Support'];
@@ -29,14 +39,25 @@ function createUnit(type, id, owner, x, y) {
     atk: cfg.atk, range: cfg.range,
     ammo: cfg.ammo,
     firstMoveAvailable: cfg.firstMoveSteps > 1,
+    healsLeft: typeof cfg.maxHeals === 'number' ? cfg.maxHeals : null,
+    revive: null,
   };
 }
 
-// Effective attack stats right now. A unit with ammo that has run out uses its emptyAmmo stats.
-// A unit with no ammo field (undefined) or ammo null is a normal unit.
+// Effective attack stats right now.
+// - A unit with an attackSchedule (Doctor): damage depends on which attack this is; with no attacks left it cannot attack (range 0, atk 0).
+// - A unit with ammo that has run out and an emptyAmmo config (Sniper) uses its emptyAmmo stats.
+// - Anything else (including a unit with no ammo field, or ammo null) is a normal unit.
 function getAttackProfile(unit) {
+  const cfg = getUnitConfig(unit.type);
+  if (cfg.attackSchedule) {
+    if (typeof unit.ammo === 'number' && unit.ammo > 0) {
+      const used = cfg.ammo - unit.ammo;
+      return { range: cfg.range, atk: cfg.attackSchedule[used] };
+    }
+    return { range: 0, atk: 0 };
+  }
   if (typeof unit.ammo === 'number' && unit.ammo <= 0) {
-    const cfg = getUnitConfig(unit.type);
     if (cfg.emptyAmmo) return { range: cfg.emptyAmmo.range, atk: cfg.emptyAmmo.atk };
   }
   return { range: unit.range, atk: unit.atk };
@@ -75,6 +96,7 @@ function getThreatRange(unit) {
   return getAbility(unit.type, 'detonate') ? Math.max(attackRange, 1) : attackRange;
 }
 
+// The 4 tiles directly up, down, left and right.
 const BLAST_DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 // Pure detonation resolution (changes nothing). The bomber detonates either where it stands
@@ -105,7 +127,48 @@ function resolveDetonation(bomber, targetX, targetY, units, gridSize) {
   return { ok: true, cost: ability.cost, steps: dist, blastX: targetX, blastY: targetY, hits };
 }
 
+const HEAL_FRACTION = 0.5;       // a normal heal restores 50% of the target's max HP
+const REVIVE_HEALS_NEEDED = 2;   // consecutive heals on the same grave needed to revive
+
+// Pure heal/revive resolution (changes nothing). The target is the CELL of a directly adjacent ally
+// (a living ally below max HP, or the grave of a dead ally). `units` is the full units array.
+// Returns { ok:false, reason } or { ok:true, kind, cost, targetId, amount, hpBefore, hpAfter, healsLeft, revive }
+// where kind is 'heal' (living ally healed), 'revive_step' (first heal on a grave, ally still dead) or
+// 'revive' (second consecutive heal on the same grave: the ally returns at full HP).
+// healsLeft and revive are the Doctor's NEW values after this action; the caller applies them.
+function resolveHeal(doctor, targetX, targetY, units) {
+  const ability = getAbility(doctor.type, 'heal');
+  if (!ability) return { ok: false, reason: 'no_such_ability' };
+  if (doctor.hp <= 0) return { ok: false, reason: 'dead' };
+  const target = units.find(u => u.x === targetX && u.y === targetY);
+  if (!target) return { ok: false, reason: 'bad_target' };
+  if (target.id === doctor.id) return { ok: false, reason: 'self' };
+  if (target.owner !== doctor.owner) return { ok: false, reason: 'not_ally' };
+  if (Math.abs(doctor.x - target.x) + Math.abs(doctor.y - target.y) !== 1) return { ok: false, reason: 'not_adjacent' };
+  if (!(doctor.healsLeft > 0)) return { ok: false, reason: 'no_heals_left' };
+  const healsLeft = doctor.healsLeft - 1;
+  if (target.hp > 0) {
+    if (target.hp >= target.maxHp) return { ok: false, reason: 'full_hp' };
+    const amount = Math.min(target.maxHp - target.hp, Math.round(target.maxHp * HEAL_FRACTION));
+    return { ok: true, kind: 'heal', cost: ability.cost, targetId: target.id, amount, hpBefore: target.hp, hpAfter: target.hp + amount, healsLeft, revive: null };
+  }
+  const previous = doctor.revive && doctor.revive.unitId === target.id ? doctor.revive.count : 0;
+  const count = previous + 1;
+  if (count >= REVIVE_HEALS_NEEDED) {
+    return { ok: true, kind: 'revive', cost: ability.cost, targetId: target.id, amount: target.maxHp, hpBefore: 0, hpAfter: target.maxHp, healsLeft, revive: null };
+  }
+  return { ok: true, kind: 'revive_step', cost: ability.cost, targetId: target.id, amount: 0, hpBefore: 0, hpAfter: 0, healsLeft, revive: { unitId: target.id, count } };
+}
+
+// True if the Doctor could heal or revive somebody right now (has heals left and a hurt or dead ally directly next to it).
+// Used by the draw logic to decide whether a Doctor still has a legal action.
+function hasHealTarget(doctor, units) {
+  if (!getAbility(doctor.type, 'heal') || doctor.hp <= 0 || !(doctor.healsLeft > 0)) return false;
+  return BLAST_DIRS.some(([dx, dy]) => units.some(u =>
+    u.id !== doctor.id && u.owner === doctor.owner && u.x === doctor.x + dx && u.y === doctor.y + dy && (u.hp <= 0 || u.hp < u.maxHp)));
+}
+
 module.exports = {
   UNIT_TYPES, DEFAULT_SQUAD, getUnitConfig, createUnit, getAttackProfile, isValidMove,
-  getAbility, getThreatRange, resolveDetonation,
+  getAbility, getThreatRange, resolveDetonation, resolveHeal, hasHealTarget,
 };
