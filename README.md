@@ -113,66 +113,80 @@ client.
 
 ## Local Setup
 
-### Prerequisites
-- Node.js (v18+ recommended)
-- A PostgreSQL database (e.g., a free Neon.tech project)
+You need Node.js (a recent LTS version) and a PostgreSQL database, such as a
+free Neon project.
 
-### 1. Clone the repository
-```bash
-git clone <your-repo-url>
-cd ironclad-command
-```
+    git clone https://github.com/Loki-Snape/ironclad-command.git
+    cd ironclad-command
 
-### 2. Backend setup
-```bash
-cd backend
-npm install
-```
-Create a `.env` file in `backend/` (see [Environment Variables](#environment-variables) below).
+Run backend/schema.sql in your database SQL editor. Then start the server from
+inside the backend folder, so that .env is loaded:
 
-Run the schema against your PostgreSQL database (paste `schema.sql` into your database's SQL editor, or use `psql`).
+    cd backend
+    npm install
+    node server.js
 
-Start the backend:
-```bash
-node server.js
-```
-The server runs on `http://localhost:5000` by default.
+In a second terminal, start the client:
 
-### 3. Frontend setup
-Open a new terminal:
-```bash
-cd client
-npm install
-```
-Create a `.env` file in `client/` (see below).
+    cd client
+    npm install
+    npm run dev
 
-Start the frontend:
-```bash
-npm run dev
-```
-The app runs on `http://localhost:5173` by default.
-
-### 4. Play
-Open two browser windows (one normal, one incognito) at `http://localhost:5173`, sign up two accounts, and find a match against yourself to test.
+Open http://localhost:5173 in a normal and a private window, sign up two
+accounts and play against yourself.
 
 ---
 
 ## Environment Variables
 
-### backend/.env
+backend/.env
 
-PORT=5000
-NODE_ENV=development
-DATABASE_URL=postgresql://<user>:<password>@<host>/<database>?sslmode=require
-JWT_SECRET=your_secret_key_here
-SESSION_SECRET=your_session_secret_here
+    PORT=5000
+    NODE_ENV=development
+    DATABASE_URL=your_postgres_connection_string
+    SESSION_SECRET=a_long_random_string
+    FRONTEND_URL=http://localhost:5173
 
+Optional, for local testing only:
 
-### client/.env
+    DISCONNECT_GRACE_SECONDS=10
+    ABSORB_CHOICE_SECONDS=20
+    ENABLE_DEBUG_DRAW=true
 
-VITE_SOCKET_URL=http://localhost:5000
-VITE_API_URL=http://localhost:5000/api
+Never set ENABLE_DEBUG_DRAW on a live server.
 
+client/.env
+
+    VITE_SOCKET_URL=http://localhost:5000
+    VITE_API_URL=http://localhost:5000/api
+
+---
+
+## Database
+
+| Table         | Contents                                        |
+|---------------|-------------------------------------------------|
+| users         | account, password hash, ELO, wins, losses, draws |
+| match_history | players, winner (empty for a draw), ELO changes |
+| user_decks    | one saved 3-unit deck per user                  |
+| session       | login sessions, created by the server           |
+
+---
+
+## Testing
+
+Run from the project root, for example: node backend/test-units.js
+
+| Needs                         | Scripts (in backend/)                      |
+|-------------------------------|--------------------------------------------|
+| Nothing                       | test-units, test-detonation, test-heal, test-protector, test-draw-logic |
+| Running server                | test-assault-move, test-move-log, test-rejoin, test-deck, test-deck-match |
+| Server with ENABLE_DEBUG_DRAW | test-detonate, test-heal-live, test-protector-live, test-absorb-choice-live |
+
+The last group takes two throwaway user ids as arguments. test-detonate ends a
+match and changes their stats.
+
+Client checks: npm run build and npm run lint (inside client/).
 
 ---
 
@@ -198,7 +212,7 @@ VITE_API_URL=http://localhost:5000/api
 | Where | Variable | Value |
 |---|---|---|
 | Render | `DATABASE_URL` | Neon direct connection string |
-| Render | `SESSION_SECRET`, `JWT_SECRET` | long random strings |
+| Render | `SESSION_SECRET` | long random string |
 | Render | `NODE_ENV` | `production` |
 | Render | `FRONTEND_URL` | `https://ironclad-command.vercel.app` (no trailing slash) |
 | Vercel | `VITE_API_URL` | `/api` |
@@ -226,6 +240,14 @@ This project was built incrementally, commit by commit, following a deliberately
 12. Global leaderboard and detailed player profile screens
 13. UI/UX bug fixes (see below)
 14. Pre-match toss feature for determining first turn
+15. Disconnect handling with a grace period and rejoin
+16. Draw rules, resigning and draw offers
+17. Unit data moved into one config file
+18. Larger 11x11 board
+19. Move history, player cards and unit details
+20. Suicide Bomber, Doctor, Protector and new Sniper and Assault rules
+21. Deck builder with saved decks
+22. Game rules, almanac and architecture documents
 
 At each stage, changes were verified with real output (server logs, curl responses, or live two-browser-window tests) before moving forward, rather than trusting that generated code worked without proof.
 
@@ -271,6 +293,15 @@ A `FRONTEND_URL` ending in `/` never matches the browser's `Origin` header, whic
 **App stuck on "Loading..." when the backend is unreachable**
 The initial session check had no error handling, so a failed request (for example during a Render cold start) left the app on the loading screen forever. Added `.catch` and `.finally` so the app always falls through to the login screen.
 
+**Login lost on refresh on the live site**
+The Vercel variable VITE_API_URL pointed straight at Render, which made the
+session cookie third-party. Setting it to /api and redeploying fixed it.
+Sessions were later moved into Postgres so they survive server restarts.
+
+**"Unexpected token '<'" at local login**
+The backend had been started from the project root, so .env was not loaded.
+Starting it from inside backend/ fixed it.
+
 ---
 
 ## Ideation & Design Decisions
@@ -280,38 +311,28 @@ The initial session check had no error handling, so a failed request (for exampl
 - **ELO over a simpler win/loss counter**: chosen to give matches long-term competitive stakes and make the leaderboard meaningful, rather than just counting wins.
 - **The toss mechanic**: added specifically to remove any perceived unfairness in who gets the first-move advantage, while keeping the mechanism transparent (both guesses are always revealed) rather than a hidden coin-flip.
 - **Screen-based state machine in the frontend** (`home` / `matchmaking` / `toss` / `battle` / `gameover` / `leaderboard` / `profile`) rather than a routing library, since the entire app is a single continuous session flow with no need for shareable URLs per screen.
+- **Data-driven units**: stats and rules live in one config file as pure
+  functions, so they can be tested without a server.
+- **Defender's choice**: when a Protector cannot block every blast hit, its
+  owner picks who is saved, with a timeout so the match never stalls.
 
 ---
 
 ## Future Scope
 
-### Deck-Building System
-Players select a custom 3-unit deck from a pool of 6 unit types before matchmaking, adding a strategic layer before combat even begins.
+None of these are built yet.
 
-**Board expansion**: grid size increases from 5x5 to 11x11 to accommodate the larger unit roster and more tactical positioning. Fixed spawn columns per squad (e.g., columns 1, 6, and 11).
-
-**New unit types (alongside the existing Assault, Sniper, Support):**
-
-- **Doctor** — no combat power; can move and heal. Each heal restores 50% of a target's max HP, limited to 3 heals total before becoming useless. If an ally is fully dead, reviving it requires 2 consecutive heals in a row and brings it back at full health only (cannot revive to half health).
-- **Protector** — absorbs the first 3 attacks directed at the team and dies after; while alive, the Protector's ability determines whether other units can be targeted at all (exact targeting rules to be finalized).
-- **Sniper (revised)** — retains long range but is limited to 6 total shots; once out of ammo, can only make short-range attacks at reduced damage.
-- **Suicide Bomber** — detonates on command, dealing damage to any unit (ally or enemy) directly adjacent (up/down/left/right), then is destroyed itself.
-
-**Tie/draw resolution**: a formal draw condition for cases with no clear winner (e.g., mutual destruction from a bomber's blast, or a stalemate between units with no offensive capability), including an ELO adjustment formula for drawn matches.
-
-**Disconnect Handling**
-Currently, if a player disconnects or closes their tab mid-match, their opponent is left stuck in an unresponsive game with no way to proceed. Planned fix: detect mid-game disconnects via Socket.io's `disconnect` event, start a short grace-period timer (e.g., 30-60 seconds) to allow for reconnection, and if the player doesn't return in time, automatically award the win to the remaining player, update their ELO/stats accordingly, and clean up the abandoned match from server memory.
-
-### Other Future Ideas
-- Spectator mode for watching ongoing matches
-- Match history log with replay of past games
-- Matchmaking by ELO range (currently first-come-first-served)
-- Mobile-responsive layout improvements
-- In-game chat between matched players
-- Rate limiting and additional server-side abuse protection ahead of public deployment
+- Matchmaking by ELO range.
+- Bot opponents at several ELO levels when no player is waiting.
+- Hardening: authenticated sockets and rate limiting.
+- Spectator mode.
+- Match history list on the profile page.
+- Better mobile layout.
+- In-game chat.
+- Match replays.
 
 ---
 
 ## Author
 
-Built by Mridul Jha(GitHub: Loki-Snape)
+Built by Mridul Jha (GitHub: [Loki-Snape](https://github.com/Loki-Snape))
