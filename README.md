@@ -410,6 +410,11 @@ client now fetches a short-lived signed token from the API, and the server takes
 the identity only from that token. A token was needed because the socket connects
 straight to Render, so the session cookie does not reach it.
 
+**Moves accepted invalid coordinates**
+A modified client could send text or decimal coordinates, which slipped past the
+occupied tile check. The server now rejects any move whose target is not a whole
+number, and two tests cover it.
+
 ---
 
 ## Ideation & Design Decisions

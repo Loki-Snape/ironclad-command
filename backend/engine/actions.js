@@ -5,6 +5,7 @@ const { getUnitConfig, getAttackProfile, isValidMove, absorbsAfterDamage, planAt
 
 function applyMove(game, userId, { unitId, targetX, targetY }) {
   if (game.turn !== userId || game.actionPoints < 1) return null;
+  if (!Number.isInteger(targetX) || !Number.isInteger(targetY)) return null;
   const unit = game.units.find(u => u.id === unitId && u.owner === userId);
   if (!unit || unit.hp <= 0) return null;
   const moveCost = getUnitConfig(unit.type).moveCost;

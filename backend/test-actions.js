@@ -58,5 +58,11 @@ const plan = planBlastAbsorption(g.units, pending.unit, pending.result.hits, ['d
 r = finishDetonation(g, pending.unit, pending.result, plan, pending.cost);
 check('13. The chosen unit is shielded', g.units[3].hp === 100 && g.units[2].hp === 0 && g.units[4].hp === 0 && r.winnerId === undefined);
 
+for (const [n, targetX, targetY] of [[14, '1', 0], [15, 0.5, 0.5]]) {
+  g = makeGame([unit('Support', 'a', 1, 0, 0), unit('Sniper', 'b', 2, 1, 0)]);
+  r = applyMove(g, 1, { unitId: 'a', targetX, targetY });
+  check(n + '. A move to a non-integer tile is rejected', r === null && g.units[0].x === 0 && g.units[0].y === 0 && g.actionPoints === 3);
+}
+
 console.log('Summary: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed > 0 ? 1 : 0);
