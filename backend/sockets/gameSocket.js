@@ -3,7 +3,7 @@ const pool = require('../config/db');
 const { UNIT_TYPES, createUnit, DEFAULT_SQUAD, validateDeck, getAbility, getThreatRange, hasHealTarget, planBlastAbsorption } = require('../config/units');
 const { applyMove, applyAttack, applyHeal, applyEndTurn, applyDetonate, finishDetonation } = require('../engine/actions');
 const { chooseAction, chooseAbsorb, wantsDraw } = require('../engine/botAI');
-const { profileFor } = require('../engine/botProfiles');
+const { profileFor, BOT_LEVELS } = require('../engine/botProfiles');
 const { findPair, botDelayMs } = require('../engine/matchmaking');
 const { balanceBots } = require('../engine/botBalance');
 const { verifySocketToken } = require('../utils/socketToken');
@@ -129,15 +129,15 @@ function initGameSockets(io) {
       });
     });
 
-    // Practice against Tuk-Tuk: starts at once and is never saved to the database.
-    socket.on('PLAY_BOT', ({ userId, username }) => {
+    // Practice against a bot level: starts at once and is never saved to the database.
+    socket.on('PLAY_BOT', ({ userId, username, level }) => {
       stopSpectating(socket);
       if (userRooms[userId]) return;
       socket.userId = userId;
       socket.username = username;
       userSockets[userId] = socket.id;
       matchmakingQueue = matchmakingQueue.filter(p => p.userId !== userId);
-      startPractice(io, { socketId: socket.id, userId, username });
+      startPractice(io, { socketId: socket.id, userId, username }, level);
     });
 
     socket.on('CANCEL_MATCH', () => {
@@ -624,9 +624,9 @@ function randomDeck() {
   return Object.keys(UNIT_TYPES).sort(() => Math.random() - 0.5).slice(0, DEFAULT_SQUAD.length);
 }
 
-function startPractice(io, human) {
+function startPractice(io, human, level) {
   practiceBotId -= 1;
-  const bot = { userId: practiceBotId, username: 'Tuk-Tuk' };
+  const bot = { userId: practiceBotId, username: BOT_LEVELS.includes(level) ? level : 'Tuk-Tuk' };
   const roomId = startToss(io, human, bot);
   pendingTosses[roomId].practice = true;
   pendingTosses[roomId].decks = Promise.all([loadDeck(human.userId), randomDeck()]);

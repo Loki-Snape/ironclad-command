@@ -16,7 +16,13 @@ const STYLES = {
 
 const p = (mistake, look, reply, style, boom = 0) => ({ mistake, look, reply, style, boom });
 
+// Play with Bots levels, easiest first.
+const BOT_LEVELS = ['Rotu Baba', 'Nalla Nikama', 'Chammu Chacha', 'Tuk-Tuk'];
+
 const PROFILES = {
+  'Rotu Baba': p(0.85, false, 0, 'balanced', 1),
+  'Nalla Nikama': p(0.55, false, 0, 'rusher'),
+  'Chammu Chacha': p(0.2, true, 0, 'balanced'),
   'Tuk-Tuk': p(0, true, 16, 'balanced'),
   Jai: p(0, true, 16, 'balanced'),
   Stick_Man_Vaibhav: p(0.04, true, 8, 'finisher'),
@@ -48,4 +54,4 @@ function profileFor(name) {
   return PROFILES[name] || p(0.35, true, 0, 'balanced');
 }
 
-module.exports = { STYLES, PROFILES, profileFor };
+module.exports = { STYLES, PROFILES, BOT_LEVELS, profileFor };

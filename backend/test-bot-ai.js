@@ -120,5 +120,11 @@ check('14. A bot accepts in a stuck even match', wantsDraw(g, 1) === true);
 g.units[3].hp = 50;
 check('15. A bot that is ahead declines even when stuck', wantsDraw(g, 1) === false);
 
+const ladder = [['Nalla Nikama', 'Rotu Baba'], ['Chammu Chacha', 'Nalla Nikama'], ['Tuk-Tuk', 'Chammu Chacha']];
+ladder.forEach(([strong, weak], i) => {
+  const t = series(strong, weak);
+  check((16 + i) + '. ' + strong + ' beats ' + weak + ' more than it loses', t.wins > t.losses && t.illegal === 0);
+});
+
 console.log('Summary: ' + passed + ' passed, ' + failed + ' failed');
 process.exitCode = failed > 0 ? 1 : 0;

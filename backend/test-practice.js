@@ -21,9 +21,9 @@ const waitFor = (socket, event, ms) => new Promise((resolve, reject) => {
   const username = 'practice_' + Date.now();
   const stats = async () => (await pool.query('SELECT elo_rating, wins, losses, draws FROM users WHERE id = $1', [userId])).rows[0];
 
-  async function start() {
+  async function start(level) {
     const tossWait = waitFor(socket, 'TOSS_START', 3000);
-    socket.emit('PLAY_BOT', { userId, username });
+    socket.emit('PLAY_BOT', { userId, username, level });
     const toss = await tossWait;
     const startWait = waitFor(socket, 'GAME_STARTED', 10000);
     socket.emit('SUBMIT_GUESS', { roomId: toss.roomId, guess: 50 });
@@ -62,6 +62,18 @@ const waitFor = (socket, event, ms) => new Promise((resolve, reject) => {
     check('7. ELO and stats are unchanged', JSON.stringify(await stats()) === before);
     const history = await pool.query('SELECT id FROM match_history WHERE player1_id = $1 OR player2_id = $1', [userId]);
     check('8. No match history is saved', history.rowCount === 0);
+
+    const play = async (level) => {
+      const match = await start(level);
+      const done = waitFor(socket, 'GAME_OVER', 5000);
+      socket.emit('RESIGN', { roomId: match.toss.roomId });
+      await done;
+      return match.toss.players.p2.username;
+    };
+    const names = [];
+    for (const level of ['Rotu Baba', 'Nalla Nikama', 'Chammu Chacha']) names.push(await play(level));
+    check('9. Each chosen level joins (' + names.join() + ')', names.join() === 'Rotu Baba,Nalla Nikama,Chammu Chacha');
+    check('10. An unknown level falls back to Tuk-Tuk', (await play('Jai')) === 'Tuk-Tuk');
   } catch (error) {
     console.log('!! Test crashed: ' + error.message + ' (is the backend running?)');
     failed++;
