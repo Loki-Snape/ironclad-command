@@ -1,5 +1,6 @@
 const { calculateElo } = require('../utils/elo');
 const pool = require('../config/db');
+const { createUnit, getUnitConfig, DEFAULT_SQUAD } = require('../config/units');
 
 let matchmakingQueue = [];
 const pendingTosses = {};
@@ -22,6 +23,8 @@ const drawOfferStats = {};    // roomId -> { [userId]: { count: 0, blockedUntilO
 const DRAW_OFFER_TIMEOUT_MS = 30000;
 const MAX_DRAW_OFFERS = 3;
 const DRAW_OFFER_COOLDOWN_TURNS = 3;
+const P1_SPAWNS = [[0, 0], [2, 0], [4, 0]];
+const P2_SPAWNS = [[4, 4], [2, 4], [0, 4]];
 
 function initGameSockets(io) {
   io.on('connection', (socket) => {
@@ -52,12 +55,8 @@ function initGameSockets(io) {
 
         const gameSetup = {
           units: [
-            { id: 'p1_1', owner: p1.userId, type: 'Assault', hp: 100, maxHp: 100, x: 0, y: 0, atk: 35, range: 1 },
-            { id: 'p1_2', owner: p1.userId, type: 'Sniper', hp: 60, maxHp: 60, x: 2, y: 0, atk: 45, range: 3 },
-            { id: 'p1_3', owner: p1.userId, type: 'Support', hp: 80, maxHp: 80, x: 4, y: 0, atk: 20, range: 2 },
-            { id: 'p2_1', owner: p2.userId, type: 'Assault', hp: 100, maxHp: 100, x: 4, y: 4, atk: 35, range: 1 },
-            { id: 'p2_2', owner: p2.userId, type: 'Sniper', hp: 60, maxHp: 60, x: 2, y: 4, atk: 45, range: 3 },
-            { id: 'p2_3', owner: p2.userId, type: 'Support', hp: 80, maxHp: 80, x: 0, y: 4, atk: 20, range: 2 }
+            ...DEFAULT_SQUAD.map((type, i) => createUnit(type, 'p1_' + (i + 1), p1.userId, P1_SPAWNS[i][0], P1_SPAWNS[i][1])),
+            ...DEFAULT_SQUAD.map((type, i) => createUnit(type, 'p2_' + (i + 1), p2.userId, P2_SPAWNS[i][0], P2_SPAWNS[i][1]))
           ]
         };
 
@@ -136,12 +135,14 @@ function initGameSockets(io) {
       if (targetX < 0 || targetX >= BOARD_SIZE || targetY < 0 || targetY >= BOARD_SIZE) return;
       const unit = game.units.find(u => u.id === unitId && u.owner === socket.userId);
       if (!unit || unit.hp <= 0) return;
+      const moveCost = getUnitConfig(unit.type).moveCost;
+      if (game.actionPoints < moveCost) return;
       const dist = Math.abs(unit.x - targetX) + Math.abs(unit.y - targetY);
       const occupied = game.units.some(u => u.x === targetX && u.y === targetY);
       if (dist === 1 && !occupied) {
         unit.x = targetX;
         unit.y = targetY;
-        game.actionPoints -= 1;
+        game.actionPoints -= moveCost;
         game.actionsThisTurn += 1;
         io.to(roomId).emit('STATE_UPDATED', game);
       }
@@ -153,11 +154,13 @@ function initGameSockets(io) {
       const attacker = game.units.find(u => u.id === attackerId && u.owner === socket.userId);
       const target = game.units.find(u => u.id === targetId);
       if (!attacker || !target || attacker.hp <= 0 || target.hp <= 0) return;
+      const attackCost = getUnitConfig(attacker.type).attackCost;
+      if (game.actionPoints < attackCost) return;
       if (target.owner === socket.userId) return;
       const dist = Math.abs(attacker.x - target.x) + Math.abs(attacker.y - target.y);
       if (dist > attacker.range) return;
       target.hp = Math.max(0, target.hp - attacker.atk);
-      game.actionPoints -= 2;
+      game.actionPoints -= attackCost;
       game.actionsThisTurn += 1;
       game.damageThisTurn = true;
       io.to(roomId).emit('STATE_UPDATED', game);
@@ -262,6 +265,14 @@ function initGameSockets(io) {
         }
         io.to(roomId).emit('DRAW_DECLINED');
       }
+    });
+
+    socket.on('USE_ABILITY', ({ roomId, unitId, abilityId, target }) => {
+      const game = activeGames[roomId];
+      if (!game || endingRooms.has(roomId) || game.turn !== socket.userId) return;
+      const unit = game.units.find(u => u.id === unitId && u.owner === socket.userId);
+      if (!unit || unit.hp <= 0) return;
+      socket.emit('ABILITY_REJECTED', { unitId, abilityId, reason: 'not_implemented' });
     });
 
     // DEBUG ONLY: remove before final hardening commit
