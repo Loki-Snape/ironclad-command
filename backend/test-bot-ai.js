@@ -126,5 +126,26 @@ ladder.forEach(([strong, weak], i) => {
   check((16 + i) + '. ' + strong + ' beats ' + weak + ' more than it loses', t.wins > t.losses && t.illegal === 0);
 });
 
+const { counterDeck } = require('./engine/counterDecks');
+const boss = { wins: 0, losses: 0, illegal: 0 };
+for (let i = 0; i < types.length; i++) {
+  for (let j = i + 1; j < types.length; j++) {
+    for (let k = j + 1; k < types.length; k++) {
+      const mine = [types[i], types[j], types[k]];
+      for (const tukFirst of [true, false]) {
+        const result = tukFirst
+          ? play(profileFor('Tuk-Tuk'), jai, counterDeck(mine), mine)
+          : play(jai, profileFor('Tuk-Tuk'), mine, counterDeck(mine));
+        if (result === 'illegal') boss.illegal++;
+        else if (result !== 'draw') boss[(result === 1) === tukFirst ? 'wins' : 'losses']++;
+      }
+    }
+  }
+}
+console.log('   Tuk-Tuk vs Jai, all 20 decks: ' + boss.wins + ' wins, ' + boss.losses + ' losses');
+check('19. Tuk-Tuk with a counter deck wins over twice as often as it loses to Jai',
+  boss.wins > boss.losses * 2 && boss.illegal === 0);
+check('20. Every decision still takes under 1.5 seconds (slowest ' + slowest + ' ms)', slowest < 1500);
+
 console.log('Summary: ' + passed + ' passed, ' + failed + ' failed');
 process.exitCode = failed > 0 ? 1 : 0;

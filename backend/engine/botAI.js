@@ -139,8 +139,8 @@ function turnLines(game, me, style, width) {
 }
 
 // For the strongest bots: test the best turns against your best answer and keep the safest one.
-function chooseWithReply(game, me, style, width, random) {
-  const lines = turnLines(game, me, style, 24).slice(0, width);
+function chooseWithReply(game, me, style, width, random, beam = 24) {
+  const lines = turnLines(game, me, style, beam).slice(0, width);
   const rated = lines.map((line) => {
     if (line.out.winnerId !== undefined || line.out.draw) return { line, value: line.value };
     const after = copy(line.next);
@@ -177,7 +177,7 @@ function chooseAction(game, me, profile, random = Math.random) {
   // Never miss a move that wins on the spot.
   const winning = !slip && options.find((o) => o.out.winnerId === me);
   if (winning) return winning.action;
-  if (profile.reply && !slip) return chooseWithReply(game, me, style, profile.reply, random);
+  if (profile.reply && !slip) return chooseWithReply(game, me, style, profile.reply, random, profile.beam);
   const rated = options.map(({ action, next, out }) => {
     const now = score(next, me, style, out);
     let best = now;

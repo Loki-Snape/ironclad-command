@@ -404,7 +404,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
         </div>
       )}
       {/* HUD */}
-      <div className="w-full max-w-4xl px-2 flex justify-between items-center mb-4 text-sm flex-wrap gap-2">
+      <div className="w-full max-w-4xl px-2 flex justify-between items-center mb-2 text-sm flex-wrap gap-2">
         {/* Left side: YOU ARE + Turn indicator */}
         <div className="flex items-center space-x-2">
           <div className="flex items-center space-x-1">
@@ -419,34 +419,34 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
         <div className="px-3 py-1 bg-[#1A202C] border border-cyan-500/20 rounded-full font-semibold text-[#00D2FF]">
           Action Points: {game?.actionPoints ?? 0} / 3
         </div>
-        {/* End Turn button */}
-        <button
-          className={`px-3 py-1 rounded bg-[#00D2FF] text-white ${game?.turn === currentUserId ? '' : 'opacity-40 cursor-not-allowed'}`}
-          disabled={game?.turn !== currentUserId}
-          onClick={() => {
-            socket.emit('END_TURN', { roomId: gameData.roomId });
-          }}
-        >
-          END TURN
-        </button>
-      </div>
-
-      <div className="w-full max-w-md mb-3 flex flex-col items-center gap-2">
-        <div className="flex flex-wrap justify-center gap-2 items-center">
+        {/* Match buttons */}
+        <div className="flex items-center gap-2">
           <button
-            className={`bg-[#1A202C] border border-cyan-500/20 text-[#00D2FF] text-sm px-3 py-1.5 rounded ${drawOffer !== null ? 'opacity-40 cursor-not-allowed' : ''}`}
+            className={`bg-[#1A202C] border border-cyan-500/20 text-[#00D2FF] px-3 py-1 rounded ${drawOffer !== null ? 'opacity-40 cursor-not-allowed' : ''}`}
             disabled={drawOffer !== null}
             onClick={() => socket.emit('OFFER_DRAW', { roomId: gameData.roomId })}
           >
             OFFER DRAW
           </button>
           <button
-            className="bg-[#1A202C] border border-cyan-500/20 text-[#FF2E63] text-sm px-3 py-1.5 rounded"
+            className="bg-[#1A202C] border border-cyan-500/20 text-[#FF2E63] px-3 py-1 rounded"
             onClick={() => setConfirmingResign(true)}
           >
             RESIGN
           </button>
+          <button
+            className={`px-3 py-1 rounded bg-[#00D2FF] text-white ${game?.turn === currentUserId ? '' : 'opacity-40 cursor-not-allowed'}`}
+            disabled={game?.turn !== currentUserId}
+            onClick={() => {
+              socket.emit('END_TURN', { roomId: gameData.roomId });
+            }}
+          >
+            END TURN
+          </button>
         </div>
+      </div>
+
+      <div className="w-full max-w-md mb-2 flex flex-col items-center gap-2 empty:hidden">
         {confirmingResign && (
           <div className="border border-[#FF2E63] bg-[#FF2E63]/10 text-[#FF2E63] text-sm rounded px-4 py-2 w-full text-center">
             <p className="mb-2">Resign and lose the match?</p>

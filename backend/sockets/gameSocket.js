@@ -6,6 +6,7 @@ const { chooseAction, chooseAbsorb, wantsDraw } = require('../engine/botAI');
 const { profileFor, BOT_LEVELS } = require('../engine/botProfiles');
 const { findPair, botDelayMs } = require('../engine/matchmaking');
 const { balanceBots } = require('../engine/botBalance');
+const { counterDeck } = require('../engine/counterDecks');
 const { verifySocketToken } = require('../utils/socketToken');
 const { createLimiter } = require('../utils/rateLimit');
 const { debugEventsEnabled, registerDebugEvents } = require('./debugEvents');
@@ -629,7 +630,10 @@ function startPractice(io, human, level) {
   const bot = { userId: practiceBotId, username: BOT_LEVELS.includes(level) ? level : 'Tuk-Tuk' };
   const roomId = startToss(io, human, bot);
   pendingTosses[roomId].practice = true;
-  pendingTosses[roomId].decks = Promise.all([loadDeck(human.userId), randomDeck()]);
+  const humanDeck = loadDeck(human.userId);
+  // Only the boss level looks at your deck.
+  const botDeck = bot.username === 'Tuk-Tuk' ? humanDeck.then(counterDeck) : randomDeck();
+  pendingTosses[roomId].decks = Promise.all([humanDeck, botDeck]);
   botRooms[roomId] = bot;
   botTimers[roomId] = setTimeout(() => {
     submitGuess(io, roomId, bot.userId, 1 + Math.floor(Math.random() * 100));

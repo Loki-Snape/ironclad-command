@@ -45,7 +45,7 @@ const waitFor = (socket, event, ms) => new Promise((resolve, reject) => {
     const bot = first.toss.players.p2;
     check('1. Tuk-Tuk joins at once', bot.username === 'Tuk-Tuk' && bot.userId < 0);
     const deck = first.game.units.filter((u) => u.owner === bot.userId).map((u) => u.type);
-    check('2. Tuk-Tuk brings 3 different units (' + deck.join() + ')', deck.length === 3 && new Set(deck).size === 3);
+    check('2. Tuk-Tuk counters the default deck (' + deck.join() + ')', deck.join() === 'Assault,Sniper,Protector');
     check('3. The game is marked as practice', first.game.practice === true);
 
     const over = waitFor(socket, 'GAME_OVER', 5000);
