@@ -8,6 +8,11 @@ import MoveHistory from './MoveHistory';
 import { UNIT_META, getUnitMeta, getEffectiveStats } from '../config/unitMeta';
 
 const CELL = 44; // cell size in pixels
+const ABILITY_REJECT_TEXT = {
+  not_implemented: 'That ability is not available yet.',
+  not_enough_ap: 'Detonate needs all 3 Action Points, so it must be the first thing you do in a turn.',
+  bad_target: 'Pick the bomber itself, or an empty tile next to it.',
+};
 
 /**
  * BattleGrid component renders the main 5x5 battlefield with HUD and legend.
@@ -172,7 +177,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
 
   useEffect(() => {
     const onAbilityRejected = ({ reason }) => {
-      showDrawNotice(reason === 'not_implemented' ? 'That ability is not available yet.' : 'Ability could not be used.');
+      showDrawNotice(ABILITY_REJECT_TEXT[reason] || 'Ability could not be used.');
     };
     socket.on('ABILITY_REJECTED', onAbilityRejected);
     return () => {
@@ -235,6 +240,19 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
     return distance <= getEffectiveStats(attacker).range;
   };
 
+  // Ability mode (detonate): the bomber's own cell, or an empty tile next to it, are valid targets.
+  const isAbilityTarget = (x, y) => {
+    if (actionMode !== 'ability') return false;
+    if (!selectedUnit) return false;
+    if (!isCurrentPlayerTurn()) return false;
+    const unit = game.units.find((u) => u.id === selectedUnit);
+    if (!unit || unit.hp <= 0 || !isOwnedByCurrentPlayer(unit)) return false;
+    const abilities = getUnitMeta(unit.type).abilities || [];
+    if (!abilities.some((a) => a.id === 'detonate')) return false;
+    if (x === unit.x && y === unit.y) return true;
+    return Math.abs(unit.x - x) + Math.abs(unit.y - y) === 1 && !getUnitAt(x, y);
+  };
+
   // ---------------------------------------------------------------------
   // Click handling
   // ---------------------------------------------------------------------
@@ -248,24 +266,26 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
       return;
     }
 
-    // Deselect if clicking the selected unit again
-    if (unit && unit.id === selectedUnit) {
-      setSelectedUnit(null);
-      return;
-    }
-
-    // Ability mode: send the click to the server as an ability target (the server decides if it is valid)
+    // Ability mode: send the click to the server as an ability target (the server decides if it is valid).
+    // This comes BEFORE the deselect check so the unit's own cell can be used as a target (detonate in place).
     if (actionMode === 'ability') {
       const meta = getUnitMeta(game.units.find((u) => u.id === selectedUnit)?.type);
       const ability = meta.abilities?.[0];
-      if (ability) {
+      if (ability && isAbilityTarget(x, y)) {
         socket.emit('USE_ABILITY', {
           roomId: gameData.roomId,
           unitId: selectedUnit,
           abilityId: ability.id,
           target: { x, y, unitId: unit ? unit.id : null },
         });
+        setSelectedUnit(null);
       }
+      return;
+    }
+
+    // Deselect if clicking the selected unit again
+    if (unit && unit.id === selectedUnit) {
+      setSelectedUnit(null);
       return;
     }
 
@@ -489,10 +509,11 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
               const unit = getUnitAt(x, y);
               const moveHighlight = isValidMoveTarget(x, y);
               const attackHighlight = unit && isValidAttackTarget(unit);
+              const abilityHighlight = isAbilityTarget(x, y);
               return (
                 <div
                   key={`${x}-${y}`}
-                  className={`flex items-center justify-center relative border border-cyan-500/20 bg-[#1A202C] cursor-pointer ${moveHighlight ? 'ring-2 ring-[#00FF66]' : ''} ${attackHighlight ? 'ring-2 ring-[#FFB800]' : ''}`}
+                  className={`flex items-center justify-center relative border border-cyan-500/20 bg-[#1A202C] cursor-pointer ${moveHighlight ? 'ring-2 ring-[#00FF66]' : ''} ${attackHighlight ? 'ring-2 ring-[#FFB800]' : ''} ${abilityHighlight ? 'ring-2 ring-[#FF7A00] animate-pulse' : ''}`}
                   style={{ width: CELL, height: CELL }}
                   onClick={() => handleCellClick(x, y)}
                 >
@@ -537,6 +558,11 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
       <p className="text-gray-500 text-xs mt-1">
         {actionMode === 'all' ? 'Showing all actions' : `Showing ${actionMode} only. Click ${actionMode.toUpperCase()} again to show all.`}
       </p>
+      {actionMode === 'ability' && selectedInfo && (getUnitMeta(selectedInfo.type).abilities || []).some((a) => a.id === 'detonate') && (
+        <p className="text-[#FF7A00] text-xs mt-1 max-w-md text-center">
+          Detonate costs all 3 AP. Click the bomber to blast where it stands, or an empty tile next to it to move 1 tile and blast. Enemies next to the blast die; allies next to it take heavy damage.
+        </p>
+      )}
         </div>
 
         {/* RIGHT: move history */}
