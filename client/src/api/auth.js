@@ -55,3 +55,24 @@ export async function getProfile(userId) {
   if (!res.ok) throw new Error(data.error || 'Failed to load profile');
   return data.profile;
 }
+
+// Fetch the saved deck
+export async function getDeck() {
+  const res = await fetch(`${API_URL}/auth/deck`, { credentials: 'include' });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to load deck');
+  return data;
+}
+
+// Save the deck (array of 3 unit type names)
+export async function saveDeck(deck) {
+  const res = await fetch(`${API_URL}/auth/deck`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ deck })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to save deck');
+  return data.deck;
+}

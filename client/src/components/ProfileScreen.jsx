@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { getProfile } from '../api/auth';
+import DeckBuilder from './DeckBuilder';
 
 function ProfileScreen({ userId, onBack }) {
   const [profile, setProfile] = useState(null);
@@ -115,6 +116,8 @@ function ProfileScreen({ userId, onBack }) {
       <p className="text-gray-400 text-center mt-6">
         {wins} Wins — {losses} Losses — {draws ?? 0} Draws
       </p>
+      <DeckBuilder />
+      <div className="h-10" />
     </div>
   );
 }
