@@ -3,6 +3,7 @@ const router = express.Router();
 const pool = require('../config/db');
 const bcrypt = require('bcryptjs');
 const { UNIT_TYPES, DEFAULT_SQUAD, validateDeck } = require('../config/units');
+const { createSocketToken } = require('../utils/socketToken');
 
 // POST /signup
 router.post('/signup', async (req, res) => {
@@ -29,6 +30,8 @@ router.post('/signup', async (req, res) => {
       [username, password_hash]
     );
     const newUser = insertResult.rows[0];
+    req.session.userId = newUser.id;
+    req.session.username = newUser.username;
     return res.status(201).json({ success: true, user: newUser });
   } catch (error) {
     console.error('Signup error:', error);
@@ -86,6 +89,15 @@ router.get('/me', async (req, res) => {
     console.error('Me endpoint error:', error);
     return res.status(500).json({ success: false, error: error.message });
   }
+});
+
+// GET /socket-token - short-lived proof of identity for the game socket
+router.get('/socket-token', (req, res) => {
+  if (!req.session || !req.session.userId) {
+    return res.status(401).json({ success: false, error: 'Not authenticated' });
+  }
+  const token = createSocketToken(req.session.userId, req.session.username);
+  return res.status(200).json({ success: true, token });
 });
 
 // POST /logout - destroy session

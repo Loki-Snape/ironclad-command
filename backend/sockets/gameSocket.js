@@ -6,6 +6,11 @@ const { chooseAction, chooseAbsorb, wantsDraw } = require('../engine/botAI');
 const { profileFor } = require('../engine/botProfiles');
 const { findPair, botDelayMs } = require('../engine/matchmaking');
 const { balanceBots } = require('../engine/botBalance');
+const { verifySocketToken } = require('../utils/socketToken');
+
+// Local tests only: lets a socket without a token name its own userId. Ignored in production.
+const ALLOW_TEST_SOCKETS = process.env.ALLOW_TEST_SOCKETS === 'true' && process.env.NODE_ENV !== 'production';
+const IDENTITY_EVENTS = new Set(['FIND_MATCH', 'PLAY_BOT', 'REJOIN_GAME']);
 
 let matchmakingQueue = [];
 const pendingTosses = {};
@@ -45,8 +50,29 @@ const P2_SPAWNS = [[LAST, LAST], [MID, LAST], [0, LAST]];
 
 function initGameSockets(io) {
   setInterval(() => matchTick(io), 500);
+  io.use((socket, next) => {
+    const token = socket.handshake.auth && socket.handshake.auth.token;
+    const who = verifySocketToken(token);
+    if (who) {
+      socket.data.userId = who.userId;
+      socket.data.username = who.username;
+      return next();
+    }
+    if (!token && ALLOW_TEST_SOCKETS) return next();
+    next(new Error('unauthorized'));
+  });
   io.on('connection', (socket) => {
     console.log('Socket connected:', socket.id);
+
+    // The identity comes from the token, never from the payload.
+    socket.use(([event, payload], next) => {
+      if (socket.data.userId !== undefined && IDENTITY_EVENTS.has(event)) {
+        if (!payload || typeof payload !== 'object') return;
+        payload.userId = socket.data.userId;
+        payload.username = socket.data.username;
+      }
+      next();
+    });
 
     // While a defender is choosing, drop every event that would change the match. RESIGN still works.
     socket.use(([event, payload], next) => {

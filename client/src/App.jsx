@@ -80,13 +80,26 @@ function App() {
       setScreen('notice');
     };
 
+    const onConnectError = (err) => {
+      if (err.message !== 'unauthorized') return;
+      socket.sendBuffer = [];
+      clearRoom();
+      userIdRef.current = null;
+      setGameData(null);
+      setTossData(null);
+      setScreen('home');
+      setUser(null);
+    };
+
     socket.on('connect', onConnect);
+    socket.on('connect_error', onConnectError);
     socket.on('REJOINED', onRejoined);
     socket.on('REJOIN_FAILED', onRejoinFailed);
     socket.on('MATCH_CANCELLED', onMatchCancelled);
 
     return () => {
       socket.off('connect', onConnect);
+      socket.off('connect_error', onConnectError);
       socket.off('REJOINED', onRejoined);
       socket.off('REJOIN_FAILED', onRejoinFailed);
       socket.off('MATCH_CANCELLED', onMatchCancelled);
