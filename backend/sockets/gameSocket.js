@@ -1,6 +1,7 @@
 const { calculateElo } = require('../utils/elo');
 const pool = require('../config/db');
-const { createUnit, getUnitConfig, DEFAULT_SQUAD, validateDeck, getAttackProfile, isValidMove, getAbility, getThreatRange, resolveDetonation, resolveHeal, hasHealTarget, absorbsAfterDamage, planAttackRedirect, planBlastAbsorption } = require('../config/units');
+const { createUnit, DEFAULT_SQUAD, validateDeck, getAbility, getThreatRange, resolveDetonation, resolveHeal, hasHealTarget, absorbsAfterDamage, planBlastAbsorption } = require('../config/units');
+const { applyMove, applyAttack } = require('../engine/actions');
 
 let matchmakingQueue = [];
 const pendingTosses = {};
@@ -149,71 +150,16 @@ function initGameSockets(io) {
 
     socket.on('MOVE_UNIT', ({ roomId, unitId, targetX, targetY }) => {
       const game = activeGames[roomId];
-      if (!game || endingRooms.has(roomId) || game.turn !== socket.userId || game.actionPoints < 1) return;
-      if (targetX < 0 || targetX >= GRID_SIZE || targetY < 0 || targetY >= GRID_SIZE) return;
-      const unit = game.units.find(u => u.id === unitId && u.owner === socket.userId);
-      if (!unit || unit.hp <= 0) return;
-      const moveCost = getUnitConfig(unit.type).moveCost;
-      if (game.actionPoints < moveCost) return;
-      const moveResult = isValidMove(unit, targetX, targetY, game.units, GRID_SIZE);
-      if (!moveResult.ok) return;
-      const moveFrom = { x: unit.x, y: unit.y };
-      unit.x = targetX;
-      unit.y = targetY;
-      unit.firstMoveAvailable = false;
-      game.actionPoints -= moveCost;
-      game.actionsThisTurn += 1;
-      io.to(roomId).emit('STATE_UPDATED', game);
-      addLog(io, roomId, { type: 'move', owner: unit.owner, unitId: unit.id, unitType: unit.type, from: moveFrom, to: { x: targetX, y: targetY } });
+      if (!game || endingRooms.has(roomId)) return;
+      const result = applyMove(game, socket.userId, { unitId, targetX, targetY });
+      if (result) publishAction(io, roomId, game, result);
     });
 
     socket.on('ATTACK_UNIT', ({ roomId, attackerId, targetId }) => {
       const game = activeGames[roomId];
-      if (!game || endingRooms.has(roomId) || game.turn !== socket.userId || game.actionPoints < 2) return;
-      const attacker = game.units.find(u => u.id === attackerId && u.owner === socket.userId);
-      const target = game.units.find(u => u.id === targetId);
-      if (!attacker || !target || attacker.hp <= 0 || target.hp <= 0) return;
-      const attackCost = getUnitConfig(attacker.type).attackCost;
-      if (game.actionPoints < attackCost) return;
-      if (target.owner === socket.userId) return;
-      const profile = getAttackProfile(attacker);
-      const dist = Math.abs(attacker.x - target.x) + Math.abs(attacker.y - target.y);
-      if (dist > profile.range) return;
-      const redirect = planAttackRedirect(game.units, attacker, target);
-      if (redirect.redirected) {
-        // An enemy Protector absorbs this attack: no damage, but the attacker still pays AP and ammo.
-        const protector = game.units.find(u => u.id === redirect.protectorId);
-        if (typeof attacker.ammo === 'number' && attacker.ammo > 0) attacker.ammo -= 1;
-        game.actionPoints -= attackCost;
-        game.actionsThisTurn += 1;
-        protector.absorbsLeft = redirect.absorbsAfter;
-        if (redirect.protectorDies) protector.hp = 0;
-        io.to(roomId).emit('STATE_UPDATED', game);
-        addLog(io, roomId, { type: 'absorb', owner: protector.owner, protectorId: protector.id, protectorType: protector.type, attackerId: attacker.id, attackerType: attacker.type, attackerOwner: attacker.owner, targetId: target.id, targetType: target.type, absorbsLeft: protector.absorbsLeft });
-        if (redirect.protectorDies) {
-          addLog(io, roomId, { type: 'destroyed', unitId: protector.id, unitType: protector.type, owner: protector.owner });
-        }
-        return;
-      }
-      const hpBefore = target.hp;
-      target.hp = Math.max(0, target.hp - profile.atk);
-      if (typeof target.absorbsLeft === 'number') target.absorbsLeft = absorbsAfterDamage(target);
-      if (typeof attacker.ammo === 'number' && attacker.ammo > 0) attacker.ammo -= 1;
-      game.actionPoints -= attackCost;
-      game.actionsThisTurn += 1;
-      game.damageThisTurn = true;
-      io.to(roomId).emit('STATE_UPDATED', game);
-      addLog(io, roomId, { type: 'attack', attackerId: attacker.id, attackerType: attacker.type, attackerOwner: attacker.owner, targetId: target.id, targetType: target.type, targetOwner: target.owner, damage: hpBefore - target.hp, hpBefore, hpAfter: target.hp });
-      if (target.hp <= 0) {
-        addLog(io, roomId, { type: 'destroyed', unitId: target.id, unitType: target.type, owner: target.owner });
-      }
-      const p1Alive = game.units.some(u => u.owner === game.players.p1.userId && u.hp > 0);
-      const p2Alive = game.units.some(u => u.owner === game.players.p2.userId && u.hp > 0);
-      if (!p1Alive || !p2Alive) {
-        const winnerId = p1Alive ? game.players.p1.userId : game.players.p2.userId;
-        const loserId = p1Alive ? game.players.p2.userId : game.players.p1.userId;
-        endGame(io, roomId, game, winnerId, loserId);
-      }
+      if (!game || endingRooms.has(roomId)) return;
+      const result = applyAttack(game, socket.userId, { attackerId, targetId });
+      if (result) publishAction(io, roomId, game, result);
     });
 
     socket.on('END_TURN', ({ roomId }) => {
@@ -674,6 +620,12 @@ function applyDetonation(io, roomId, game, unit, result, plan, cost) {
     const loserId = p1Alive ? game.players.p2.userId : game.players.p1.userId;
     endGame(io, roomId, game, winnerId, loserId);
   }
+}
+
+function publishAction(io, roomId, game, result) {
+  io.to(roomId).emit('STATE_UPDATED', game);
+  for (const entry of result.logs) addLog(io, roomId, entry);
+  if (result.winnerId !== undefined) endGame(io, roomId, game, result.winnerId, result.loserId);
 }
 
 function addLog(io, roomId, entry) {
