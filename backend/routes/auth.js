@@ -24,7 +24,7 @@ router.post('/signup', async (req, res) => {
     const password_hash = await bcrypt.hash(password, saltRounds);
     // insert user, returning id and elo_rating (default defined in schema)
     const insertResult = await pool.query(
-      'INSERT INTO users (username, password_hash) VALUES ($1, $2) RETURNING id, username, elo_rating',
+      'INSERT INTO users (username, password_hash) VALUES ($1, $2) RETURNING id, username, elo_rating, wins, losses, draws',
       [username, password_hash]
     );
     const newUser = insertResult.rows[0];
@@ -56,7 +56,8 @@ router.post('/login', async (req, res) => {
       username: user.username,
       elo_rating: user.elo_rating,
       wins: user.wins,
-      losses: user.losses
+      losses: user.losses,
+      draws: user.draws
     };
     return res.status(200).json({ success: true, user: responseUser });
   } catch (error) {
@@ -72,7 +73,7 @@ router.get('/me', async (req, res) => {
       return res.status(401).json({ success: false, error: 'Not authenticated' });
     }
     const result = await pool.query(
-      'SELECT id, username, elo_rating, wins, losses FROM users WHERE id = $1',
+      'SELECT id, username, elo_rating, wins, losses, draws FROM users WHERE id = $1',
       [req.session.userId]
     );
     if (result.rowCount === 0) {
@@ -108,10 +109,10 @@ router.post('/logout', (req, res) => {
 router.get('/leaderboard', async (req, res) => {
   try {
     const result = await pool.query(
-      'SELECT id, username, elo_rating, wins, losses FROM users ORDER BY elo_rating DESC LIMIT 50'
+      'SELECT id, username, elo_rating, wins, losses, draws FROM users ORDER BY elo_rating DESC LIMIT 50'
     );
     const leaderboard = result.rows.map((row, idx) => {
-      const matches_played = row.wins + row.losses;
+      const matches_played = row.wins + row.losses + row.draws;
       const win_percent = matches_played > 0 ? Math.round((row.wins / matches_played) * 100) : 0;
       return {
         rank: idx + 1,
@@ -120,6 +121,7 @@ router.get('/leaderboard', async (req, res) => {
         elo_rating: row.elo_rating,
         wins: row.wins,
         losses: row.losses,
+        draws: row.draws,
         matches_played,
         win_percent
       };
@@ -136,16 +138,17 @@ router.get('/profile/:userId', async (req, res) => {
   try {
     const userId = req.params.userId;
     const userResult = await pool.query(
-      'SELECT id, username, elo_rating, wins, losses FROM users WHERE id = $1',
+      'SELECT id, username, elo_rating, wins, losses, draws FROM users WHERE id = $1',
       [userId]
     );
     if (userResult.rowCount === 0) {
       return res.status(404).json({ success: false, error: 'User not found' });
     }
     const user = userResult.rows[0];
-    const matches_played = user.wins + user.losses;
+    const matches_played = user.wins + user.losses + user.draws;
     const win_percent = matches_played > 0 ? Math.round((user.wins / matches_played) * 100) : 0;
     const loss_percent = matches_played > 0 ? Math.round((user.losses / matches_played) * 100) : 0;
+    const draw_percent = matches_played > 0 ? Math.round((user.draws / matches_played) * 100) : 0;
     const rankResult = await pool.query(
       'SELECT COUNT(*) + 1 as rank FROM users WHERE elo_rating > $1',
       [user.elo_rating]
@@ -156,6 +159,7 @@ router.get('/profile/:userId', async (req, res) => {
       [userId]
     );
     let current_streak = 0;
+    // A draw has winner_id NULL, so it is not equal to userId and breaks the win streak.
     for (const row of historyResult.rows) {
       if (row.winner_id === parseInt(userId, 10)) {
         current_streak++;
@@ -169,9 +173,11 @@ router.get('/profile/:userId', async (req, res) => {
       elo_rating: user.elo_rating,
       wins: user.wins,
       losses: user.losses,
+      draws: user.draws,
       matches_played,
       win_percent,
       loss_percent,
+      draw_percent,
       rank,
       current_streak
     };
