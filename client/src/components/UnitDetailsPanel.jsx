@@ -7,7 +7,7 @@ const hpColor = (ratio) => {
   return '#FF2E63';
 };
 
-export default function UnitDetailsPanel({ unit, ownerColor }) {
+export default function UnitDetailsPanel({ unit, ownerColor, units = [] }) {
   if (!unit) {
     return (
       <div className="bg-[#1A202C] border border-cyan-500/20 rounded-lg p-3 h-full flex items-center justify-center text-center">
@@ -21,6 +21,8 @@ export default function UnitDetailsPanel({ unit, ownerColor }) {
   const ratio = unit.maxHp ? unit.hp / unit.maxHp : 0;
   const abilities = meta.abilities || [];
   const hasAmmo = typeof unit.ammo === 'number';
+  const hasHeals = typeof unit.healsLeft === 'number';
+  const revivingUnit = unit.revive ? units.find((u) => u.id === unit.revive.unitId) : null;
 
   return (
     <div className="scroll-hover bg-[#1A202C] border border-cyan-500/20 rounded-lg p-3 h-full overflow-y-auto">
@@ -58,9 +60,17 @@ export default function UnitDetailsPanel({ unit, ownerColor }) {
         </div>
         {hasAmmo && (
           <div className="bg-[#0B0E14] rounded px-1 py-1">
-            <p className="text-gray-400 text-[10px] leading-tight">AMMO</p>
+            <p className="text-gray-400 text-[10px] leading-tight">{meta.ammoLabel || 'AMMO'}</p>
             <p className={unit.ammo <= 0 ? 'text-[#FF2E63] font-bold text-sm leading-tight' : 'text-white font-bold text-sm leading-tight'}>
               {unit.ammo} / {meta.maxAmmo}
+            </p>
+          </div>
+        )}
+        {hasHeals && (
+          <div className="bg-[#0B0E14] rounded px-1 py-1">
+            <p className="text-gray-400 text-[10px] leading-tight">HEALS</p>
+            <p className={unit.healsLeft <= 0 ? 'text-[#FF2E63] font-bold text-sm leading-tight' : 'text-white font-bold text-sm leading-tight'}>
+              {unit.healsLeft} / {meta.maxHeals}
             </p>
           </div>
         )}
@@ -84,6 +94,14 @@ export default function UnitDetailsPanel({ unit, ownerColor }) {
       )}
       {unit.firstMoveAvailable && (
         <p className="text-[#00FF66] text-xs mt-2">First move can cover 2 tiles.</p>
+      )}
+      {stats.noAttacksLeft && (
+        <p className="text-[#FF2E63] text-xs mt-2">No attacks left.</p>
+      )}
+      {revivingUnit && (
+        <p className="text-[#00FF66] text-xs mt-2">
+          Reviving {getUnitMeta(revivingUnit.type).label}: {unit.revive.count} / {meta.reviveHealsNeeded} heals
+        </p>
       )}
     </div>
   );

@@ -41,6 +41,24 @@ export default function MoveHistory({ log = [], players }) {
         color: '#FF7A00',
       };
     }
+    if (e.type === 'heal') {
+      return {
+        text: `${sideOf(e.owner)} ${label(e.unitType)} healed ${label(e.targetType)} for ${e.amount} (${e.hpBefore} to ${e.hpAfter}), ${e.healsLeft} heals left`,
+        color: '#00FF66',
+      };
+    }
+    if (e.type === 'revive_step') {
+      return {
+        text: `${sideOf(e.owner)} ${label(e.unitType)} began reviving ${label(e.targetType)} (1 of 2 heals), ${e.healsLeft} heals left`,
+        color: '#00FF66',
+      };
+    }
+    if (e.type === 'revive') {
+      return {
+        text: `${sideOf(e.owner)} ${label(e.unitType)} revived ${label(e.targetType)} at full HP (${e.hpAfter}), ${e.healsLeft} heals left`,
+        color: '#00FF66',
+      };
+    }
     if (e.type === 'turn') {
       return { text: `Turn ${e.turn}: ${sideOf(e.player)}'s turn`, color: '#9CA3AF' };
     }
