@@ -1,7 +1,7 @@
 const { calculateElo } = require('../utils/elo');
 const pool = require('../config/db');
-const { createUnit, DEFAULT_SQUAD, validateDeck, getAbility, getThreatRange, resolveDetonation, resolveHeal, hasHealTarget, absorbsAfterDamage, planBlastAbsorption } = require('../config/units');
-const { applyMove, applyAttack } = require('../engine/actions');
+const { createUnit, DEFAULT_SQUAD, validateDeck, getAbility, getThreatRange, resolveDetonation, hasHealTarget, absorbsAfterDamage, planBlastAbsorption } = require('../config/units');
+const { applyMove, applyAttack, applyHeal, applyEndTurn } = require('../engine/actions');
 
 let matchmakingQueue = [];
 const pendingTosses = {};
@@ -164,17 +164,12 @@ function initGameSockets(io) {
 
     socket.on('END_TURN', ({ roomId }) => {
       const game = activeGames[roomId];
-      if (!game || endingRooms.has(roomId) || game.turn !== socket.userId) return;
-      game.idleTurns = game.actionsThisTurn === 0 ? game.idleTurns + 1 : 0;
-      game.turnsSinceDamage = game.damageThisTurn ? 0 : game.turnsSinceDamage + 1;
-      game.actionsThisTurn = 0;
-      game.damageThisTurn = false;
-      const endedTurnStats = drawOfferStats[roomId]?.[game.turn];
+      if (!game || endingRooms.has(roomId)) return;
+      if (!applyEndTurn(game, socket.userId)) return;
+      const endedTurnStats = drawOfferStats[roomId]?.[socket.userId];
       if (endedTurnStats && endedTurnStats.blockedUntilOwnTurns > 0) {
         endedTurnStats.blockedUntilOwnTurns -= 1;
       }
-      game.turn = game.turn === game.players.p1.userId ? game.players.p2.userId : game.players.p1.userId;
-      game.actionPoints = 3;
       const positionCount = recordPosition(roomId, game);
       const drawReason = checkDrawReason(game, positionCount);
       if (drawReason) {
@@ -277,19 +272,13 @@ function initGameSockets(io) {
         return;
       }
       if (abilityId === 'heal') {
-        const heal = resolveHeal(unit, target.x, target.y, game.units);
-        if (!heal.ok) {
-          socket.emit('ABILITY_REJECTED', { unitId, abilityId, reason: heal.reason });
+        const healResult = applyHeal(game, socket.userId, { unitId, target });
+        if (!healResult) return;
+        if (healResult.error) {
+          socket.emit('ABILITY_REJECTED', { unitId, abilityId, reason: healResult.error });
           return;
         }
-        const healed = game.units.find(u => u.id === heal.targetId);
-        if (heal.kind === 'heal' || heal.kind === 'revive') healed.hp = heal.hpAfter;
-        unit.healsLeft = heal.healsLeft;
-        unit.revive = heal.revive;
-        game.actionPoints -= ability.cost;
-        game.actionsThisTurn += 1;
-        io.to(roomId).emit('STATE_UPDATED', game);
-        addLog(io, roomId, { type: heal.kind, owner: unit.owner, unitId: unit.id, unitType: unit.type, targetId: healed.id, targetType: healed.type, amount: heal.amount, hpBefore: heal.hpBefore, hpAfter: heal.hpAfter, healsLeft: heal.healsLeft });
+        publishAction(io, roomId, game, healResult);
         return;
       }
       const result = resolveDetonation(unit, target.x, target.y, game.units, GRID_SIZE);

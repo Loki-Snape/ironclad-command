@@ -1,4 +1,4 @@
-const { getUnitConfig, getAttackProfile, isValidMove, absorbsAfterDamage, planAttackRedirect } = require('../config/units');
+const { getUnitConfig, getAttackProfile, isValidMove, absorbsAfterDamage, planAttackRedirect, getAbility, resolveHeal } = require('../config/units');
 
 // Pure game actions shared by sockets and bots. They change `game` and never emit.
 // Return null if the action is rejected, else { logs, winnerId?, loserId? }.
@@ -67,4 +67,36 @@ function applyAttack(game, userId, { attackerId, targetId }) {
   return result;
 }
 
-module.exports = { applyMove, applyAttack };
+// Returns null (ignore), { error } (rejected with a reason) or { logs }.
+function applyHeal(game, userId, { unitId, target }) {
+  if (game.turn !== userId) return null;
+  const unit = game.units.find(u => u.id === unitId && u.owner === userId);
+  if (!unit || unit.hp <= 0) return null;
+  const ability = getAbility(unit.type, 'heal');
+  if (!ability) return { error: 'not_implemented' };
+  if (!target || !Number.isInteger(target.x) || !Number.isInteger(target.y)) return { error: 'bad_target' };
+  if (game.actionPoints < ability.cost) return { error: 'not_enough_ap' };
+  const heal = resolveHeal(unit, target.x, target.y, game.units);
+  if (!heal.ok) return { error: heal.reason };
+  const healed = game.units.find(u => u.id === heal.targetId);
+  if (heal.kind === 'heal' || heal.kind === 'revive') healed.hp = heal.hpAfter;
+  unit.healsLeft = heal.healsLeft;
+  unit.revive = heal.revive;
+  game.actionPoints -= ability.cost;
+  game.actionsThisTurn += 1;
+  return { logs: [{ type: heal.kind, owner: unit.owner, unitId: unit.id, unitType: unit.type, targetId: healed.id, targetType: healed.type, amount: heal.amount, hpBefore: heal.hpBefore, hpAfter: heal.hpAfter, healsLeft: heal.healsLeft }] };
+}
+
+// Passes the turn. Returns false if it is not this player's turn.
+function applyEndTurn(game, userId) {
+  if (game.turn !== userId) return false;
+  game.idleTurns = game.actionsThisTurn === 0 ? game.idleTurns + 1 : 0;
+  game.turnsSinceDamage = game.damageThisTurn ? 0 : game.turnsSinceDamage + 1;
+  game.actionsThisTurn = 0;
+  game.damageThisTurn = false;
+  game.turn = game.turn === game.players.p1.userId ? game.players.p2.userId : game.players.p1.userId;
+  game.actionPoints = 3;
+  return true;
+}
+
+module.exports = { applyMove, applyAttack, applyHeal, applyEndTurn };

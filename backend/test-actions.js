@@ -1,5 +1,5 @@
 const { createUnit } = require('./config/units');
-const { applyMove, applyAttack } = require('./engine/actions');
+const { applyMove, applyAttack, applyHeal, applyEndTurn } = require('./engine/actions');
 
 let passed = 0;
 let failed = 0;
@@ -27,6 +27,17 @@ check('4. A normal hit has no winner', !!r && r.winnerId === undefined && g.unit
 g = makeGame([unit('Assault', 'a', 1, 0, 0), unit('Sniper', 'b', 2, 0, 1), unit('Protector', 'p', 2, 9, 9)]);
 r = applyAttack(g, 1, { attackerId: 'a', targetId: 'b' });
 check('5. A Protector absorbs the hit', !!r && r.logs[0].type === 'absorb' && g.units[1].hp === 60);
+
+g = makeGame([unit('Doctor', 'd', 1, 0, 0), unit('Assault', 'a', 1, 0, 1), unit('Assault', 'b', 2, 9, 9)]);
+g.idleTurns = 0;
+g.turnsSinceDamage = 0;
+g.units[1].hp = 40;
+r = applyHeal(g, 1, { unitId: 'd', target: { x: 0, y: 1 } });
+check('6. Heal restores 50 HP and costs 2 AP', !!r && !r.error && g.units[1].hp === 90 && g.actionPoints === 1 && r.logs[0].type === 'heal');
+r = applyHeal(g, 1, { unitId: 'd', target: { x: 0, y: 1 } });
+check('7. A second heal is rejected for AP', !!r && r.error === 'not_enough_ap');
+check('8. End turn passes the turn and updates counters', applyEndTurn(g, 1) === true && g.turn === 2 && g.actionPoints === 3 && g.idleTurns === 0 && g.turnsSinceDamage === 1);
+check('9. End turn out of turn is ignored', applyEndTurn(g, 1) === false && g.turn === 2);
 
 console.log('Summary: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed > 0 ? 1 : 0);
