@@ -7,6 +7,7 @@ const activeGames = {};
 const userRooms = {};        // userId -> roomId (set when paired, cleared when the match ends or is cancelled)
 const userSockets = {};      // userId -> latest socket.id
 const disconnectTimers = {}; // roomId -> { [userId]: Timeout }. NEVER store timers inside the game object, because STATE_UPDATED serializes the game and Timeout objects are circular.
+const disconnectDeadlines = {}; // roomId -> { [userId]: timestamp in ms when the grace period ends }
 const endingRooms = new Set();
 const GRACE_SECONDS = parseInt(process.env.DISCONNECT_GRACE_SECONDS, 10) || 45;
 
@@ -152,6 +153,45 @@ function initGameSockets(io) {
       io.to(roomId).emit('STATE_UPDATED', game);
     });
 
+    socket.on('REJOIN_GAME', ({ userId }) => {
+      if (userId === undefined || userId === null) return;
+      const roomId = userRooms[userId];
+      const game = roomId ? activeGames[roomId] : null;
+      if (!game) {
+        socket.emit('REJOIN_FAILED', { reason: 'no_active_game' });
+        return;
+      }
+      const p1Id = game.players.p1.userId;
+      const p2Id = game.players.p2.userId;
+      if (userId !== p1Id && userId !== p2Id) {
+        socket.emit('REJOIN_FAILED', { reason: 'not_a_player' });
+        return;
+      }
+      const otherId = userId === p1Id ? p2Id : p1Id;
+
+      socket.userId = userId;
+      socket.username = userId === p1Id ? game.players.p1.username : game.players.p2.username;
+      userSockets[userId] = socket.id;
+      socket.join(roomId);
+
+      const timers = disconnectTimers[roomId];
+      if (timers && timers[userId]) {
+        clearTimeout(timers[userId]);
+        delete timers[userId];
+        if (disconnectDeadlines[roomId]) delete disconnectDeadlines[roomId][userId];
+        socket.to(roomId).emit('OPPONENT_RECONNECTED', { userId });
+        console.log('User', userId, 'rejoined room', roomId, 'grace timer cancelled');
+      }
+
+      let opponentDisconnected = null;
+      const deadline = disconnectDeadlines[roomId] && disconnectDeadlines[roomId][otherId];
+      if (deadline) {
+        opponentDisconnected = { secondsLeft: Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) };
+      }
+
+      socket.emit('REJOINED', { roomId, gameState: game, opponentDisconnected });
+    });
+
     socket.on('disconnect', () => {
       matchmakingQueue = matchmakingQueue.filter(p => p.socketId !== socket.id);
       console.log('Socket disconnected:', socket.id);
@@ -200,6 +240,8 @@ function initGameSockets(io) {
         console.log('Forfeit: user', userId, 'did not return, room', roomId);
         endGame(io, roomId, g, otherId, userId, 'forfeit');
       }, GRACE_SECONDS * 1000);
+      if (!disconnectDeadlines[roomId]) disconnectDeadlines[roomId] = {};
+      disconnectDeadlines[roomId][userId] = Date.now() + GRACE_SECONDS * 1000;
     });
   });
 }
@@ -210,6 +252,7 @@ function clearDisconnectTimers(roomId) {
     Object.values(t).forEach(clearTimeout);
     delete disconnectTimers[roomId];
   }
+  delete disconnectDeadlines[roomId];
 }
 
 async function endGame(io, roomId, game, winnerId, loserId, reason = 'normal') {
