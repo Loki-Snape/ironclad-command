@@ -5,6 +5,8 @@ A real-time, turn-based multiplayer tactics game. Build a 3-unit deck, get
 matched with another player and fight on an 11x11 board. The server checks
 every move, and results feed an ELO leaderboard.
 
+Version 1.0 (feature complete for this release)
+
 **Play it:** https://ironclad-command.vercel.app
 (The first request can take 30-60 seconds while the free server wakes up.)
 
@@ -15,19 +17,23 @@ every move, and results feed an ELO leaderboard.
 1. [Overview](#overview)
 2. [Documentation](#documentation)
 3. [Features](#features)
-4. [Tech Stack](#tech-stack)
-5. [How to Play](#how-to-play)
-6. [Folder Structure](#folder-structure)
-7. [Local Setup](#local-setup)
-8. [Environment Variables](#environment-variables)
-9. [Database](#database)
-10. [Testing](#testing)
-11. [Deployment](#deployment)
-12. [Development Journey](#development-journey)
-13. [Bugs Faced & How They Were Fixed](#bugs-faced--how-they-were-fixed)
-14. [Ideation & Design Decisions](#ideation--design-decisions)
-15. [Future Scope](#future-scope)
-16. [Author](#author)
+4. [Units in Version 1.0](#units-in-version-10)
+5. [Accounts, Replays and Limits](#accounts-replays-and-limits)
+6. [Tech Stack](#tech-stack)
+7. [How to Play](#how-to-play)
+8. [Folder Structure](#folder-structure)
+9. [Local Setup](#local-setup)
+10. [Environment Variables](#environment-variables)
+11. [Database](#database)
+12. [REST API](#rest-api)
+13. [Testing](#testing)
+14. [Deployment](#deployment)
+15. [Development Journey](#development-journey)
+16. [Bugs Faced & How They Were Fixed](#bugs-faced--how-they-were-fixed)
+17. [Ideation & Design Decisions](#ideation--design-decisions)
+18. [Known Limitations](#known-limitations)
+19. [Future Scope](#future-scope)
+20. [Author](#author)
 
 ---
 
@@ -76,6 +82,51 @@ client.
 - How to Play and unit Almanac pages, readable without an account.
 - Bug report and feedback form for logged-in players.
 - About the Creator page.
+
+---
+
+## Units in Version 1.0
+
+A deck holds 3 different units. Moving costs 1 AP and attacking costs 2 AP.
+Range is counted as horizontal plus vertical distance.
+
+| Unit           | HP  | Damage     | Range | Special                                                            |
+|----------------|-----|------------|-------|--------------------------------------------------------------------|
+| Assault        | 100 | 35         | 1     | First move of the match can cover 2 tiles                          |
+| Sniper         | 60  | 45         | 3     | 6 shots, then 10 damage at range 1                                 |
+| Support        | 80  | 20         | 2     | Balanced mid-range unit                                            |
+| Suicide Bomber | 50  | 5          | 3     | Detonate (3 AP): destroys adjacent enemies, deals 50 to adjacent allies |
+| Doctor         | 60  | 25, 25, 15 | 1     | 3 attacks and 3 heals per match; 2 heals on a grave revive an ally |
+| Protector      | 120 | 2          | 2     | Absorbs up to 3 attacks aimed at teammates                         |
+
+Full rules are in [Game Rules](docs/GAME_RULES.md).
+
+---
+
+## Accounts, Replays and Limits
+
+### Accounts
+
+- The signup form asks for an email. Login works with a username or an email.
+- Emails are unique ignoring capitals and are never returned by the API.
+- Usernames cannot contain `@`. Passwords need at least 6 characters.
+- There is no email verification or password reset yet.
+
+### Replays
+
+- Rated matches are recorded. Practice matches are not.
+- A replay is kept while the match is in a real player's last 10 matches.
+- Controls: start, previous, play or pause, next, end and a position slider.
+- Playback runs at one fixed speed of 0.9 seconds per step.
+- Watching a replay requires login.
+
+### Limits
+
+| Action            | Limit                                      |
+|-------------------|--------------------------------------------|
+| Failed logins     | 10 per account in 5 minutes                |
+| Signups           | 30 in 10 minutes, all users together       |
+| Feedback messages | 5 per user per hour, 10 to 2000 characters |
 
 ---
 
@@ -135,11 +186,11 @@ free Neon project.
 Run backend/schema.sql in your database SQL editor. Then start the server from
 inside the backend folder, so that .env is loaded:
 
-Optional: add the ladder bots once with node backend/seed-bots.js (remove them with --remove).
-
     cd backend
     npm install
     node server.js
+
+Optional: add the ladder bots once, from the project root, with `node backend/seed-bots.js` (remove them with `--remove`).
 
 In a second terminal, start the client:
 
@@ -190,6 +241,28 @@ client/.env
 | user_decks    | one saved 3-unit deck per user                  |
 | session       | login sessions, created by the server           |
 | feedback      | bug reports and feedback from logged-in users   |
+
+---
+
+## REST API
+
+All routes are under `/api/auth`.
+
+| Method   | Route                   | Login needed | Purpose                                 |
+|----------|-------------------------|--------------|-----------------------------------------|
+| POST     | /signup                 | No           | Create an account                       |
+| POST     | /login                  | No           | Log in with username or email           |
+| POST     | /logout                 | No           | End the session                         |
+| GET      | /me                     | Yes          | Current user                            |
+| GET      | /socket-token           | Yes          | Short-lived token for the game socket   |
+| GET      | /leaderboard            | No           | Top 50, plus your own rank if logged in |
+| GET      | /profile/:userId        | No           | Player statistics                       |
+| GET      | /profile/:userId/history | No          | Last 10 matches                         |
+| GET      | /replay/:matchId        | Yes          | A recorded match                        |
+| GET, PUT | /deck                   | Yes          | Read or save your deck                  |
+| POST     | /feedback               | Yes          | Send a bug report or feedback           |
+
+Live play uses Socket.io. See [Architecture](docs/ARCHITECTURE.md) for the events.
 
 ---
 
@@ -353,19 +426,94 @@ straight to Render, so the session cookie does not reach it.
 
 ---
 
+## Known Limitations
+
+- Active matches live in server memory, so a server restart ends them.
+- Rate limit counters are also in memory and reset on restart.
+- The free backend sleeps when idle, so the first request is slow.
+- No email verification, password reset or chat.
+- Replay speed cannot be changed.
+
+---
+
 ## Future Scope
 
 None of these are built yet.
 
-**Upcoming troops**
+### New troops (26 planned)
 
-- **Engineer:** builds a temporary barrier that blocks movement.
-- **Scout:** moves 2 tiles for 1 AP but hits weakly.
-- **Artillery:** very long range, but cannot hit enemies next to it.
+All numbers are first drafts and will change after balance testing. Before
+building, the rules for graves, the Protector and instant kills have to be
+settled.
 
-**Other**
+#### Heavy and long range
 
-- In-game live chat between players (and spectators).
+| Troop        | HP  | Damage       | Range                      | How it works                                                  |
+|--------------|-----|--------------|----------------------------|---------------------------------------------------------------|
+| Mortar       | 70  | 60           | Anywhere except within 3 tiles | Cannot fire during its owner's first 3 turns              |
+| Cannon       | 110 | 55           | Its whole row and column   | Moves 1 tile at most per turn                                 |
+| Elephant     | 150 | Instant kill | 1                          | A single attack destroys any adjacent enemy                   |
+| Flamethrower | 90  | 50           | Its whole row and column   | Once per match, burns everything in both lines, allies included |
+| Artillery    | 60  | 35           | 2 to 7                     | Very long range, cannot hit adjacent enemies                  |
+| Railgun      | 70  | 40           | Straight line              | Charges for one turn, then pierces every unit in one direction |
+
+#### Movement and melee
+
+| Troop        | HP  | Damage   | Range       | How it works                                                |
+|--------------|-----|----------|-------------|-------------------------------------------------------------|
+| Scout        | 55  | 10       | 1           | Moves 2 tiles for 1 AP                                      |
+| Knight       | 90  | 30       | 1           | Moves in an L shape and can jump over units and graves      |
+| Charger      | 110 | 20 to 50 | 1           | Rushes up to 3 tiles in a line; a longer run hits harder    |
+| Assassin     | 55  | 30       | 1           | Double damage against an enemy with no ally beside it       |
+| Lancer       | 90  | 30       | 2 in a line | Hits both tiles in front of it                              |
+| Phase Walker | 70  | 25       | 1           | Once per match, swaps places with any ally                  |
+| Grappler     | 100 | 20       | 3 in a line | Pulls the target next to itself                             |
+
+#### Control and traps
+
+| Troop     | HP | Damage | Range | How it works                                        |
+|-----------|----|--------|-------|-----------------------------------------------------|
+| Engineer  | 80 | 15     | 1     | Builds a temporary barrier that blocks movement     |
+| Minelayer | 70 | 15     | 1     | Places up to 3 hidden mines                         |
+| Cryo      | 70 | 15     | 2     | Freezes a target for its next turn, limited uses    |
+| Jammer    | 80 | 15     | 2     | Disables enemy abilities nearby for one turn        |
+| Toxin     | 70 | 10     | 2     | Poisons for 10 damage over each of 3 turns          |
+| Tesla     | 80 | 30     | 2     | Lightning jumps to enemies beside the target        |
+
+#### Team support
+
+| Troop         | HP  | Damage   | Range | How it works                                       |
+|---------------|-----|----------|-------|----------------------------------------------------|
+| Commander     | 90  | 20       | 1     | Adjacent allies deal 10 more damage                |
+| Bulwark       | 140 | 10       | 1     | Adjacent allies take half damage                   |
+| Mechanic      | 70  | 10       | 1     | Repairs all adjacent allies a little, limited uses |
+| Mirror        | 90  | 15       | 1     | Sends half the damage it takes back to the attacker |
+| Berserker     | 100 | 20 to 55 | 1     | Hits harder as its HP drops                        |
+| Salvager      | 90  | 25       | 1     | Removes a grave and regains HP from it             |
+| Drone Carrier | 80  | 10       | 1     | Deploys a small drone with its own weak attack     |
+
+### Replays
+
+- Speed control: choose 0.5x, 1x, 2x or 4x playback.
+
+### Chat
+
+- In-match chat between the two players.
+- A separate chat for spectators, so they cannot coach the players.
+- Quick preset messages, mute and report, and message rate limits.
+
+### Accounts
+
+- Forgot password: a single-use reset link sent by email, which expires.
+- Email verification at signup.
+- Change password and email from the profile.
+- Both email features need an email sending service.
+
+### Other ideas
+
+- Rematch button and private rooms for playing a friend.
+- Friends list.
+- Sound effects and attack animations.
 
 ---
 
