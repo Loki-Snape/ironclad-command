@@ -10,9 +10,26 @@ import { UNIT_META, getUnitMeta, getEffectiveStats } from '../config/unitMeta';
 const CELL = 44; // cell size in pixels
 const ABILITY_REJECT_TEXT = {
   not_implemented: 'That ability is not available yet.',
-  not_enough_ap: 'Detonate needs all 3 Action Points, so it must be the first thing you do in a turn.',
-  bad_target: 'Pick the bomber itself, or an empty tile next to it.',
+  full_hp: 'That ally is already at full HP.',
+  not_ally: 'You can only heal your own mechs.',
+  not_adjacent: 'The target must be directly next to the Doctor.',
+  self: 'A Doctor cannot heal itself.',
+  no_heals_left: 'This Doctor has no heals left.',
 };
+
+function abilityRejectText(reason, abilityId) {
+  if (reason === 'not_enough_ap') {
+    return abilityId === 'heal'
+      ? 'Heal costs 2 Action Points.'
+      : 'Detonate needs all 3 Action Points, so it must be the first thing you do in a turn.';
+  }
+  if (reason === 'bad_target') {
+    return abilityId === 'heal'
+      ? 'Pick a hurt ally, or the grave of a fallen ally, next to the Doctor.'
+      : 'Pick the bomber itself, or an empty tile next to it.';
+  }
+  return ABILITY_REJECT_TEXT[reason] || 'Ability could not be used.';
+}
 
 /**
  * BattleGrid component renders the main 5x5 battlefield with HUD and legend.
@@ -176,8 +193,8 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
   }, []);
 
   useEffect(() => {
-    const onAbilityRejected = ({ reason }) => {
-      showDrawNotice(ABILITY_REJECT_TEXT[reason] || 'Ability could not be used.');
+    const onAbilityRejected = ({ reason, abilityId }) => {
+      showDrawNotice(abilityRejectText(reason, abilityId));
     };
     socket.on('ABILITY_REJECTED', onAbilityRejected);
     return () => {
@@ -240,7 +257,9 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
     return distance <= getEffectiveStats(attacker).range;
   };
 
-  // Ability mode (detonate): the bomber's own cell, or an empty tile next to it, are valid targets.
+  // Ability mode: which cells can be clicked for the selected unit's ability.
+  // detonate: the bomber's own cell, or an empty tile next to it.
+  // heal: a hurt living ally, or the grave of a dead ally, directly next to the Doctor.
   const isAbilityTarget = (x, y) => {
     if (actionMode !== 'ability') return false;
     if (!selectedUnit) return false;
@@ -248,9 +267,17 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
     const unit = game.units.find((u) => u.id === selectedUnit);
     if (!unit || unit.hp <= 0 || !isOwnedByCurrentPlayer(unit)) return false;
     const abilities = getUnitMeta(unit.type).abilities || [];
-    if (!abilities.some((a) => a.id === 'detonate')) return false;
-    if (x === unit.x && y === unit.y) return true;
-    return Math.abs(unit.x - x) + Math.abs(unit.y - y) === 1 && !getUnitAt(x, y);
+    const adjacent = Math.abs(unit.x - x) + Math.abs(unit.y - y) === 1;
+    if (abilities.some((a) => a.id === 'detonate')) {
+      if (x === unit.x && y === unit.y) return true;
+      return adjacent && !getUnitAt(x, y);
+    }
+    if (abilities.some((a) => a.id === 'heal')) {
+      if (!adjacent) return false;
+      const target = getUnitAt(x, y);
+      return !!target && target.id !== unit.id && target.owner === unit.owner && (target.hp <= 0 || target.hp < target.maxHp);
+    }
+    return false;
   };
 
   // ---------------------------------------------------------------------
@@ -360,6 +387,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
   const infoOf = (userId) => gameData.playerInfo?.[userId];
   const boardHeight = gridSize * CELL + (gridSize - 1) * 2;
   const selectedOwnerColor = selectedInfo && selectedInfo.owner === p1?.userId ? '#00D2FF' : '#FF2E63';
+  const selectedAbility = selectedInfo ? (getUnitMeta(selectedInfo.type).abilities || [])[0] : null;
 
   return (
     <div className="p-4 bg-[#0B0E14] min-h-screen flex flex-col items-center">
@@ -485,7 +513,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
             rank={infoOf(p1?.userId)?.rank}
           />
           <div className="flex-1 min-h-[14rem] lg:min-h-0">
-            <UnitDetailsPanel unit={selectedInfo} ownerColor={selectedOwnerColor} />
+            <UnitDetailsPanel unit={selectedInfo} ownerColor={selectedOwnerColor} units={game.units} />
           </div>
           <PlayerCard
             side="RED"
@@ -513,7 +541,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
               return (
                 <div
                   key={`${x}-${y}`}
-                  className={`flex items-center justify-center relative border border-cyan-500/20 bg-[#1A202C] cursor-pointer ${moveHighlight ? 'ring-2 ring-[#00FF66]' : ''} ${attackHighlight ? 'ring-2 ring-[#FFB800]' : ''} ${abilityHighlight ? 'ring-2 ring-[#FF7A00] animate-pulse' : ''}`}
+                  className={`flex items-center justify-center relative border border-cyan-500/20 bg-[#1A202C] cursor-pointer ${moveHighlight ? 'ring-2 ring-[#00FF66]' : ''} ${attackHighlight ? 'ring-2 ring-[#FFB800]' : ''} ${abilityHighlight ? (selectedAbility?.id === 'heal' ? 'ring-2 ring-[#00FF66] animate-pulse' : 'ring-2 ring-[#FF7A00] animate-pulse') : ''}`}
                   style={{ width: CELL, height: CELL }}
                   onClick={() => handleCellClick(x, y)}
                 >
@@ -561,6 +589,11 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
       {actionMode === 'ability' && selectedInfo && (getUnitMeta(selectedInfo.type).abilities || []).some((a) => a.id === 'detonate') && (
         <p className="text-[#FF7A00] text-xs mt-1 max-w-md text-center">
           Detonate costs all 3 AP. Click the bomber to blast where it stands, or an empty tile next to it to move 1 tile and blast. Enemies next to the blast die; allies next to it take heavy damage.
+        </p>
+      )}
+      {actionMode === 'ability' && selectedInfo && (getUnitMeta(selectedInfo.type).abilities || []).some((a) => a.id === 'heal') && (
+        <p className="text-[#00FF66] text-xs mt-1 max-w-md text-center">
+          Heal costs 2 AP. Click a hurt ally next to the Doctor to restore half of its max HP, or click the grave of a fallen ally. Two heals in a row on the same grave bring it back at full HP. Each Doctor has 3 heals per match.
         </p>
       )}
         </div>
