@@ -5,6 +5,7 @@ const { Server } = require('socket.io');
 const cors = require('cors');
 const pool = require('./config/db');
 const session = require('express-session');
+const pgSession = require('connect-pg-simple')(session);
 const authRoutes = require('./routes/auth');
 const initGameSockets = require('./sockets/gameSocket');
 const app = express();
@@ -13,6 +14,12 @@ const allowedOrigin = (process.env.FRONTEND_URL || 'http://localhost:5173').repl
 app.use(cors({ origin: allowedOrigin, credentials: true }));
 app.use(express.json());
 app.use(session({
+  store: new pgSession({
+    pool: pool,
+    tableName: 'session',
+    createTableIfMissing: true,
+    pruneSessionInterval: 3600
+  }),
   secret: process.env.SESSION_SECRET,
   resave: false,
   saveUninitialized: false,
