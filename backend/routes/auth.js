@@ -11,6 +11,7 @@ const signups = createLimiter(30, 10 * 60 * 1000);      // all users together
 const feedbackSends = createLimiter(5, 60 * 60 * 1000); // per user
 
 const SERVER_ERROR = 'Something went wrong. Please try again.';
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // POST /signup
 router.post('/signup', async (req, res) => {
@@ -26,6 +27,14 @@ router.post('/signup', async (req, res) => {
     if (!password || typeof password !== 'string' || password.length < 6) {
       return res.status(400).json({ success: false, error: 'Password must be at least 6 characters' });
     }
+    if (username.includes('@')) {
+      return res.status(400).json({ success: false, error: 'Username cannot contain @' });
+    }
+    // Email is optional here so older clients and test scripts keep working.
+    const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    if (email && (email.length > 254 || !EMAIL_PATTERN.test(email))) {
+      return res.status(400).json({ success: false, error: 'Enter a valid email address' });
+    }
     if (!signups.hit('all')) {
       return res.status(429).json({ success: false, error: 'Too many new accounts. Try again in a few minutes.' });
     }
@@ -34,19 +43,29 @@ router.post('/signup', async (req, res) => {
     if (existing.rowCount > 0) {
       return res.status(409).json({ success: false, error: 'Username already taken' });
     }
+    if (email) {
+      const used = await pool.query('SELECT id FROM users WHERE lower(email) = $1', [email]);
+      if (used.rowCount > 0) {
+        return res.status(409).json({ success: false, error: 'Email already registered' });
+      }
+    }
     // hash password
     const saltRounds = 10;
     const password_hash = await bcrypt.hash(password, saltRounds);
     // insert user, returning id and elo_rating (default defined in schema)
     const insertResult = await pool.query(
-      'INSERT INTO users (username, password_hash) VALUES ($1, $2) RETURNING id, username, elo_rating, wins, losses, draws',
-      [username, password_hash]
+      'INSERT INTO users (username, password_hash, email) VALUES ($1, $2, $3) RETURNING id, username, elo_rating, wins, losses, draws',
+      [username, password_hash, email || null]
     );
     const newUser = insertResult.rows[0];
     req.session.userId = newUser.id;
     req.session.username = newUser.username;
     return res.status(201).json({ success: true, user: newUser });
   } catch (error) {
+    // Two signups at the same moment can both pass the checks above.
+    if (error.code === '23505') {
+      return res.status(409).json({ success: false, error: 'Username or email already taken' });
+    }
     console.error('Signup error:', error);
     return res.status(500).json({ success: false, error: SERVER_ERROR });
   }
@@ -56,11 +75,17 @@ router.post('/signup', async (req, res) => {
 router.post('/login', async (req, res) => {
   try {
     const { username, password } = req.body;
-    const key = String(username).toLowerCase();
+    // The login box accepts a username or an email.
+    const login = String(username);
+    let userResult = await pool.query('SELECT * FROM users WHERE username = $1', [login]);
+    if (userResult.rowCount === 0 && login.includes('@')) {
+      userResult = await pool.query('SELECT * FROM users WHERE lower(email) = lower($1)', [login.trim()]);
+    }
+    // Failures count per account, so switching between username and email gives no extra tries.
+    const key = userResult.rowCount > 0 ? 'id:' + userResult.rows[0].id : 'name:' + login.toLowerCase();
     if (loginFailures.blocked(key)) {
       return res.status(429).json({ success: false, error: 'Too many failed logins. Try again in 5 minutes.' });
     }
-    const userResult = await pool.query('SELECT * FROM users WHERE username = $1', [username]);
     if (userResult.rowCount === 0) {
       loginFailures.hit(key);
       return res.status(401).json({ success: false, error: 'Invalid username or password' });

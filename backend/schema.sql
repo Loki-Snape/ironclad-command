@@ -1,6 +1,7 @@
 CREATE TABLE users (
   id SERIAL PRIMARY KEY,
   username VARCHAR(50) UNIQUE NOT NULL,
+  email VARCHAR(254),
   password_hash VARCHAR(255) NOT NULL,
   elo_rating INT DEFAULT 1200 CHECK (elo_rating >= 0),
   wins INT DEFAULT 0,
@@ -24,6 +25,7 @@ CREATE TABLE match_history (
 );
 
 CREATE INDEX idx_users_elo ON users(elo_rating DESC);
+CREATE UNIQUE INDEX users_email_lower ON users (lower(email));
 
 CREATE TABLE user_decks (
   user_id INT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
