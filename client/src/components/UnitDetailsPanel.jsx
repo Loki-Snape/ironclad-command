@@ -22,6 +22,7 @@ export default function UnitDetailsPanel({ unit, ownerColor, units = [] }) {
   const abilities = meta.abilities || [];
   const hasAmmo = typeof unit.ammo === 'number';
   const hasHeals = typeof unit.healsLeft === 'number';
+  const hasAbsorbs = typeof unit.absorbsLeft === 'number';
   const revivingUnit = unit.revive ? units.find((u) => u.id === unit.revive.unitId) : null;
 
   return (
@@ -74,6 +75,14 @@ export default function UnitDetailsPanel({ unit, ownerColor, units = [] }) {
             </p>
           </div>
         )}
+        {hasAbsorbs && (
+          <div className="bg-[#0B0E14] rounded px-1 py-1">
+            <p className="text-gray-400 text-[10px] leading-tight">ABSORBS</p>
+            <p className={unit.absorbsLeft <= 0 ? 'text-[#FF2E63] font-bold text-sm leading-tight' : 'text-white font-bold text-sm leading-tight'}>
+              {unit.absorbsLeft} / {meta.maxAbsorbs}
+            </p>
+          </div>
+        )}
         <div className="bg-[#0B0E14] rounded px-1 py-1">
           <p className="text-gray-400 text-[10px] leading-tight">POSITION</p>
           <p className="text-white font-bold text-sm leading-tight">({unit.x}, {unit.y})</p>
@@ -101,6 +110,11 @@ export default function UnitDetailsPanel({ unit, ownerColor, units = [] }) {
       {revivingUnit && (
         <p className="text-[#00FF66] text-xs mt-2">
           Reviving {getUnitMeta(revivingUnit.type).label}: {unit.revive.count} / {meta.reviveHealsNeeded} heals
+        </p>
+      )}
+      {hasAbsorbs && (
+        <p className="text-[#00D2FF] text-xs mt-2">
+          Takes the hits for its squad. Each {meta.hpPerAbsorb} HP it loses costs 1 absorption.
         </p>
       )}
     </div>

@@ -59,6 +59,12 @@ export default function MoveHistory({ log = [], players }) {
         color: '#00FF66',
       };
     }
+    if (e.type === 'absorb') {
+      return {
+        text: `${sideOf(e.owner)} ${label(e.protectorType)} absorbed ${sideOf(e.attackerOwner)} ${label(e.attackerType)}'s attack on ${label(e.targetType)}, ${e.absorbsLeft} absorptions left`,
+        color: '#00D2FF',
+      };
+    }
     if (e.type === 'turn') {
       return { text: `Turn ${e.turn}: ${sideOf(e.player)}'s turn`, color: '#9CA3AF' };
     }

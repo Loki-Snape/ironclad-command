@@ -606,7 +606,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
 
       {/* Legend */}
       <div className="mt-4 text-gray-300 text-sm w-full max-w-md">
-        <div className="flex items-center space-x-4 mb-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2">
           {Object.keys(UNIT_META).map((type) => (
             <div key={type} className="flex items-center space-x-1">
               <div className="w-4 h-4 rounded-full bg-[#00D2FF] flex items-center justify-center text-white">

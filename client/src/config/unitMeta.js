@@ -7,6 +7,8 @@ export const UNIT_META = {
   SuicideBomber: { label: 'Suicide Bomber', role: 'Fragile, explosive', abilities: [{ id: 'detonate', label: 'Detonate' }] },
   // Doctor: attackSchedule, maxAmmo (= number of attacks), maxHeals and reviveHealsNeeded MUST match backend/config/units.js.
   Doctor: { label: 'Doctor', role: 'Medic: heals and revives', maxAmmo: 3, ammoLabel: 'ATTACKS', attackSchedule: [25, 25, 15], maxHeals: 3, reviveHealsNeeded: 2, abilities: [{ id: 'heal', label: 'Heal' }] },
+  // Protector: maxAbsorbs and hpPerAbsorb MUST match backend/config/units.js.
+  Protector: { label: 'Protector', role: 'Shield: absorbs attacks on its squad', maxAbsorbs: 3, hpPerAbsorb: 40, abilities: [] },
 };
 
 export function getUnitMeta(type) {
