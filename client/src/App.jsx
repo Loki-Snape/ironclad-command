@@ -11,6 +11,7 @@ import SpectatorScreen from './components/SpectatorScreen';
 import HowToPlayScreen from './components/HowToPlayScreen';
 import AlmanacScreen from './components/AlmanacScreen';
 import FeedbackScreen from './components/FeedbackScreen';
+import CreatorScreen from './components/CreatorScreen';
 import { checkSession, logout } from './api/auth';
 import { socket } from './socket';
 
@@ -43,6 +44,7 @@ function App() {
   const [watchRoomId, setWatchRoomId] = useState(null);
   const [showHelp, setShowHelp] = useState(false);
   const [showAlmanac, setShowAlmanac] = useState(false);
+  const [showCreator, setShowCreator] = useState(false);
   const watchingRef = useRef(false);
   useEffect(() => { watchingRef.current = screen === 'watch'; }, [screen]);
   const refreshUser = () => { checkSession().then((u) => { if (u) setUser(u); }).catch(() => {}); };
@@ -74,6 +76,7 @@ function App() {
       setBattleKey((k) => k + 1);
       setShowHelp(false);
       setShowAlmanac(false);
+      setShowCreator(false);
       setScreen('battle');
     };
     const onRejoinFailed = () => {
@@ -190,6 +193,10 @@ function App() {
     );
   }
 
+  if (showCreator && screen === 'home') {
+    return <CreatorScreen onBack={() => setShowCreator(false)} />;
+  }
+
   if (showAlmanac && screen === 'home') {
     return <AlmanacScreen onBack={() => setShowAlmanac(false)} />;
   }
@@ -199,7 +206,7 @@ function App() {
   }
 
   if (!user) {
-    return <AuthScreen onAlmanac={() => setShowAlmanac(true)} onHowToPlay={() => setShowHelp(true)} onAuthSuccess={(u) => { setUser(u); userIdRef.current = u.id; setScreen('home'); }} />;
+    return <AuthScreen onCreator={() => setShowCreator(true)} onAlmanac={() => setShowAlmanac(true)} onHowToPlay={() => setShowHelp(true)} onAuthSuccess={(u) => { setUser(u); userIdRef.current = u.id; setScreen('home'); }} />;
   }
 
   if (screen === 'notice' && notice) {
@@ -395,6 +402,7 @@ function App() {
       onWatchLive={() => setScreen('live')}
       onHowToPlay={() => setShowHelp(true)}
       onAlmanac={() => setShowAlmanac(true)}
+      onCreator={() => setShowCreator(true)}
       onViewLeaderboard={() => setScreen('leaderboard')}
       onFeedback={() => setScreen('feedback')}
       onViewProfile={() => setScreen('profile')}

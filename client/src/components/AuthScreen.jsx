@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { signup, login } from '../api/auth';
+import UnitIcon from './UnitIcon';
 
-export default function AuthScreen({ onAuthSuccess, onHowToPlay, onAlmanac }) {
+export default function AuthScreen({ onAuthSuccess, onHowToPlay, onAlmanac, onCreator }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [isSignup, setIsSignup] = useState(false);
@@ -22,46 +23,48 @@ export default function AuthScreen({ onAuthSuccess, onHowToPlay, onAlmanac }) {
     }
   };
 
+  const field = 'w-full px-4 py-2.5 bg-[#0B0E14] border border-cyan-500/30 rounded text-white focus:outline-none focus:border-[#00D2FF]';
+  const extra = 'bg-[#0B0E14] border border-cyan-500/20 rounded py-2 px-1 text-xs text-[#00D2FF] hover:bg-[#252b3d] transition';
+
   return (
-    <div className="min-h-screen bg-[#0B0E14] flex items-center justify-center">
-      <div className="max-w-md w-full space-y-6 p-8 bg-[#1A202C] rounded-lg border border-cyan-500/20">
-        <h1 className="text-3xl font-bold text-center text-[#00D2FF]">IRONCLAD COMMAND</h1>
-        <p className="text-center text-[#FF2E63]">Tactical 3v3 Mech Squad Warfare</p>
-        <form className="space-y-4" onSubmit={handleSubmit}>
-          <input
-            type="text"
-            placeholder="Username"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            className="w-full px-4 py-2 bg-[#1A202C] border border-cyan-500/20 rounded text-white focus:outline-none"
-            required
-          />
-          <input
-            type="password"
-            placeholder="Password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-full px-4 py-2 bg-[#1A202C] border border-cyan-500/20 rounded text-white focus:outline-none"
-            required
-          />
-          {error && <div className="text-[#FF2E63] text-sm">{error}</div>}
-          <button
-            type="submit"
-            disabled={loading}
-            className={`w-full py-2 rounded text-[#0B0E14] font-semibold ${loading ? 'bg-cyan-400' : 'bg-[#00D2FF]'} hover:bg-[#00B2FF] transition`}
-          >
-            {loading ? 'Loading...' : isSignup ? 'Sign Up' : 'Log In'}
-          </button>
-        </form>
-        <div className="text-center text-sm text-[#00D2FF] cursor-pointer" onClick={() => setIsSignup(!isSignup)}>
-          {isSignup ? 'Already have an account? Log in' : "Don't have an account? Sign up"}
+    <div className="board-bg min-h-screen flex items-center justify-center px-4 py-8">
+      <div className="w-full max-w-4xl grid gap-8 md:grid-cols-2 md:items-center">
+        <div className="text-center md:text-left">
+          <h1 className="text-4xl lg:text-5xl font-bold text-[#00D2FF] leading-tight">IRONCLAD COMMAND</h1>
+          <p className="text-[#FF2E63] mt-2 text-lg">Tactical 3v3 Mech Squad Warfare</p>
+          <p className="text-gray-400 text-sm mt-3">Pick 3 mechs, outplay your rival on an 11x11 board and climb the ladder.</p>
+          <div className="flex flex-wrap justify-center md:justify-start gap-2 mt-5">
+            {['Assault', 'Sniper', 'Support', 'SuicideBomber', 'Doctor', 'Protector'].map((type) => (
+              <div key={type} className="w-11 h-11 bg-[#1A202C] border border-cyan-500/30 rounded flex items-center justify-center">
+                <UnitIcon type={type} className="w-6 h-6 text-[#00D2FF]" />
+              </div>
+            ))}
+          </div>
         </div>
-        <button type="button" className="block w-full text-center text-sm text-gray-400 underline hover:text-[#00D2FF]" onClick={onHowToPlay}>
-          New here? How to play
-        </button>
-        <button type="button" className="block w-full text-center text-sm text-gray-400 underline hover:text-[#00D2FF]" onClick={onAlmanac}>
-          Unit almanac
-        </button>
+
+        <div className="w-full max-w-sm mx-auto bg-[#1A202C] border border-cyan-500/20 border-t-4 border-t-[#00D2FF] rounded-lg p-6 space-y-4">
+          <h2 className="text-xl font-semibold text-white">{isSignup ? 'Create your account' : 'Log in'}</h2>
+          <form className="space-y-3" onSubmit={handleSubmit}>
+            <input type="text" aria-label="Username" placeholder="Username" value={username} onChange={(e) => setUsername(e.target.value)} className={field} required />
+            <input type="password" aria-label="Password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} className={field} required />
+            {error && <div className="text-[#FF2E63] text-sm">{error}</div>}
+            <button
+              type="submit"
+              disabled={loading}
+              className={`w-full py-2.5 rounded text-[#0B0E14] font-semibold ${loading ? 'bg-cyan-400' : 'bg-[#00D2FF]'} hover:bg-[#00B2FF] transition`}
+            >
+              {loading ? 'Loading...' : isSignup ? 'Sign Up' : 'Log In'}
+            </button>
+          </form>
+          <button type="button" className="w-full text-sm text-[#00D2FF] hover:underline" onClick={() => setIsSignup(!isSignup)}>
+            {isSignup ? 'Already have an account? Log in' : "Don't have an account? Sign up"}
+          </button>
+          <div className="grid grid-cols-3 gap-2 border-t border-cyan-500/20 pt-4">
+            <button type="button" className={extra} onClick={onHowToPlay}>How to play</button>
+            <button type="button" className={extra} onClick={onAlmanac}>Unit almanac</button>
+            <button type="button" className={extra} onClick={onCreator}>The creator</button>
+          </div>
+        </div>
       </div>
     </div>
   );

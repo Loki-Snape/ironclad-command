@@ -37,3 +37,12 @@ body {
 .scroll-hover:hover::-webkit-scrollbar-thumb {
   background: rgba(0, 210, 255, 0.4);
 }
+
+/* Faint battle grid behind the menu screens */
+.board-bg {
+  background-color: #0B0E14;
+  background-image:
+    linear-gradient(rgba(0, 210, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 210, 255, 0.06) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
