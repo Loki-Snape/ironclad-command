@@ -8,6 +8,7 @@ const { createLimiter } = require('../utils/rateLimit');
 
 const loginFailures = createLimiter(10, 5 * 60 * 1000); // per username
 const signups = createLimiter(30, 10 * 60 * 1000);      // all users together
+const feedbackSends = createLimiter(5, 60 * 60 * 1000); // per user
 
 // POST /signup
 router.post('/signup', async (req, res) => {
@@ -309,6 +310,34 @@ router.put('/deck', async (req, res) => {
   } catch (error) {
     console.error('Save deck error:', error);
     return res.status(500).json({ success: false, error: 'Could not save deck' });
+  }
+});
+
+// POST /feedback - bug reports and feedback from logged-in users
+router.post('/feedback', async (req, res) => {
+  try {
+    if (!req.session || !req.session.userId) {
+      return res.status(401).json({ success: false, error: 'Not authenticated' });
+    }
+    const { type, message } = req.body || {};
+    if (type !== 'bug' && type !== 'feedback') {
+      return res.status(400).json({ success: false, error: 'Choose bug or feedback' });
+    }
+    const text = typeof message === 'string' ? message.trim() : '';
+    if (text.length < 10 || text.length > 2000) {
+      return res.status(400).json({ success: false, error: 'Message must be 10 to 2000 characters' });
+    }
+    if (!feedbackSends.hit(String(req.session.userId))) {
+      return res.status(429).json({ success: false, error: 'Too many messages. Try again in an hour.' });
+    }
+    await pool.query(
+      'INSERT INTO feedback (user_id, type, message) VALUES ($1, $2, $3)',
+      [req.session.userId, type, text]
+    );
+    return res.status(201).json({ success: true });
+  } catch (error) {
+    console.error('Feedback error:', error);
+    return res.status(500).json({ success: false, error: 'Could not send your message' });
   }
 });
 

@@ -32,3 +32,11 @@ CREATE TABLE user_decks (
   slot3 VARCHAR(30) NOT NULL DEFAULT 'Support',
   CHECK (slot1 <> slot2 AND slot1 <> slot3 AND slot2 <> slot3)
 );
+
+CREATE TABLE feedback (
+  id SERIAL PRIMARY KEY,
+  user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type VARCHAR(10) NOT NULL CHECK (type IN ('bug', 'feedback')),
+  message VARCHAR(2000) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
