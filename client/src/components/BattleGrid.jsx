@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { socket } from '../socket';
+import Grave from './Grave';
 
 /**
  * BattleGrid component renders the main 5x5 battlefield with HUD and legend.
@@ -181,6 +182,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver }) {
   const renderUnit = (unit) => {
     const ownerColor = unit.owner === game.players?.p1?.userId ? '#00D2FF' : '#FF2E63';
     const isDead = unit.hp <= 0;
+    if (isDead) return <Grave ownerColor={ownerColor} />;
     const hpRatio = unit.maxHp ? unit.hp / unit.maxHp : 0;
     const svgMap = {
       Assault: (
@@ -313,7 +315,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver }) {
           </div>
         </div>
         <div className="text-gray-500 text-xs">
-          Move: 1 AP | Attack: 2 AP
+          Move: 1 AP | Attack: 2 AP | Graves block movement
         </div>
       </div>
     </div>

@@ -15,7 +15,7 @@ const GRACE_SECONDS = parseInt(process.env.DISCONNECT_GRACE_SECONDS, 10) || 45;
 const BOARD_SIZE = 5; // will be replaced by GRID_SIZE in the 11x11 phase
 const NO_DAMAGE_TURN_LIMIT = 2 * BOARD_SIZE; // 10 on 5x5, 22 on 11x11
 const IDLE_TURN_LIMIT = 4;   // A skips, B skips, A skips, B skips
-const REPETITION_LIMIT = 3;  // same position, same player to move
+const REPETITION_LIMIT = 5;  // same position, same player to move (5 so the mutual-skip rule fires first when players only press End Turn)
 const positionCounts = {};   // roomId -> { [positionKey]: count }. NEVER store this inside the game object.
 
 function initGameSockets(io) {
