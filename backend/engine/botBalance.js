@@ -7,27 +7,36 @@ const MAX_MATCHES = 200; // safety limit for one run
 const TOP_BOT = 'Jai';   // must stay the highest rated bot
 
 // Decides which bot-vs-bot matches to record. Changes nothing. Busy bots are left alone.
+// Every bot stays within TRIGGER of its home rating. The top bot has only the lower limit, and every
+// other bot stays below it. These matches need not keep the total ELO the same.
 function planBalance(rows, busyIds = []) {
-  const free = rows.filter((r) => !busyIds.includes(r.id)).map((r) => ({ ...r }));
-  // ELO only moves between players, so bot matches cannot change the bots' total. If people have taken or
-  // given points overall, every target shifts by the average, otherwise it could never be reached.
-  const shift = free.length ? free.reduce((sum, bot) => sum + bot.elo_rating - bot.bot_home_elo, 0) / free.length : 0;
-  const gap = (bot) => bot.bot_home_elo + shift - bot.elo_rating;
-  const top = free.find((bot) => bot.username === TOP_BOT);
+  const bots = rows.map((r) => ({ ...r }));
+  const top = bots.find((bot) => bot.username === TOP_BOT);
+  const free = bots.filter((bot) => !busyIds.includes(bot.id));
+  const gap = (bot) => bot.bot_home_elo - bot.elo_rating;
+  // How far a bot still has to move. The top bot being above its home is never a problem.
+  const need = (bot) => (bot === top ? Math.max(0, gap(bot)) : Math.abs(gap(bot)));
   const fixing = new Set();
   const matches = [];
 
+  // The opponent's rating changes only if it ends near home or closer to home, and still below the top bot.
+  // This stops two bots from taking points off each other forever.
+  const mayMove = (bot, rating) => {
+    const distance = Math.abs(rating - bot.bot_home_elo);
+    const good = distance <= SETTLE || distance < Math.abs(gap(bot));
+    if (bot === top) return good || rating > bot.elo_rating;
+    return good && (!top || rating < top.elo_rating);
+  };
+
   while (matches.length < MAX_MATCHES) {
-    // Jai being too high is fine, so he is never pushed down.
-    free.filter((bot) => Math.abs(gap(bot)) > TRIGGER && !(bot === top && gap(bot) < 0)).forEach((bot) => fixing.add(bot));
-    const rival = top && free.filter((bot) => bot !== top && bot.elo_rating >= top.elo_rating)
+    free.filter((bot) => need(bot) > TRIGGER).forEach((bot) => fixing.add(bot));
+    const rival = free.includes(top) && free.filter((bot) => bot !== top && bot.elo_rating >= top.elo_rating)
       .sort((x, y) => y.elo_rating - x.elo_rating)[0];
     let a = top;
     let b = rival;
     let aWon = 1;
     if (!rival) {
-      a = [...fixing].filter((bot) => Math.abs(gap(bot)) > SETTLE && !(bot === top && gap(bot) < 0))
-        .sort((x, y) => Math.abs(gap(y)) - Math.abs(gap(x)))[0];
+      a = [...fixing].filter((bot) => need(bot) > SETTLE).sort((x, y) => need(y) - need(x))[0];
       if (!a) break;
       aWon = gap(a) > 0 ? 1 : 0;
       // Of the six closest ratings, take the one this result helps most (or hurts least).
@@ -39,12 +48,15 @@ function planBalance(rows, busyIds = []) {
       if (!b) break;
     }
     const result = calculateElo(a.elo_rating, b.elo_rating, aWon);
+    // A bot that passed the top bot may always be pulled down, as long as it stays above its lower limit.
+    const moveB = rival ? result.newRatingB >= b.bot_home_elo - TRIGGER : mayMove(b, result.newRatingB);
+    const changeB = moveB ? result.changeB : 0;
     matches.push({
       a: a.id, b: b.id, winner: aWon ? a.id : b.id,
-      aBefore: a.elo_rating, bBefore: b.elo_rating, changeA: result.changeA, changeB: result.changeB,
+      aBefore: a.elo_rating, bBefore: b.elo_rating, changeA: result.changeA, changeB,
     });
     a.elo_rating = result.newRatingA;
-    b.elo_rating = result.newRatingB;
+    b.elo_rating += changeB;
   }
   return matches;
 }

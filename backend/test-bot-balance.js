@@ -21,11 +21,8 @@ const apply = (rows, matches) => {
   return out;
 };
 const off = (bot) => Math.abs(bot.elo_rating - bot.bot_home_elo);
-// Distance from home after allowing for the whole ladder moving up or down.
-const offShifted = (rows, bot) => {
-  const shift = rows.reduce((sum, r) => sum + r.elo_rating - r.bot_home_elo, 0) / rows.length;
-  return Math.abs(bot.elo_rating - bot.bot_home_elo - shift);
-};
+// Every bot is within 75 of home. Jai has only the lower limit.
+const inRange = (rows) => rows.every((b) => (b.username === 'Jai' ? b.bot_home_elo - b.elo_rating <= 75 : off(b) <= 75));
 const jaiTop = (rows) => rows.every((r) => r.username === 'Jai' || r.elo_rating < get(rows, 'Jai').elo_rating);
 
 // Moves one bot, balances, and returns the plan and the new ratings.
@@ -40,12 +37,14 @@ function shift(name, amount, busy) {
   check('1. Nothing happens without drift', planBalance(fresh()).length === 0);
   check('2. A drift of 60 is left alone', shift('Kabir_X', 60).matches.length === 0);
   const low = shift('Kabir_X', -200);
-  check('3. A bot 200 too low comes back', off(get(low.after, 'Kabir_X')) <= 40 && low.after.every((b) => off(b) <= 75));
+  check('3. A bot 200 too low comes back', off(get(low.after, 'Kabir_X')) <= 25 && inRange(low.after));
   const high = shift('Kabir_X', 200);
-  check('4. A bot 200 too high comes back', off(get(high.after, 'Kabir_X')) <= 40 && high.after.every((b) => off(b) <= 75));
+  check('4. A bot 200 too high comes back', off(get(high.after, 'Kabir_X')) <= 25 && inRange(high.after));
   const busy = shift('Kabir_X', -200, [shift('Kabir_X', 0).id]);
   check('5. A busy bot never plays', busy.matches.length === 0);
   check('6. Jai gets the top spot back', jaiTop(shift('Jai', -150).after));
+
+  check('7. Jai has no upper limit', shift('Jai', 300).matches.length === 0);
 
   let seed = 11;
   const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
@@ -54,9 +53,9 @@ function shift(name, amount, busy) {
     const rows = fresh();
     rows.forEach((r) => { if (random() < 0.4) r.elo_rating += Math.floor(random() * 401) - 200; });
     const after = apply(rows, planBalance(rows));
-    if (!jaiTop(after) || after.some((b) => b.username !== 'Jai' && offShifted(after, b) > 75)) bad++;
+    if (!jaiTop(after) || !inRange(after)) bad++;
   }
-  check('7. 200 random ladders all end in range with Jai on top (' + bad + ' bad)', bad === 0);
+  check('8. 200 random ladders all end in range with Jai on top (' + bad + ' bad)', bad === 0);
 
   // Database check: moves one real bot, balances, then puts every bot back.
   let saved = [];
@@ -69,8 +68,8 @@ function shift(name, amount, busy) {
     const added = await balanceBots();
     const kabir = (await pool.query("SELECT elo_rating, bot_home_elo FROM users WHERE is_bot AND username = 'Kabir_X'")).rows[0];
     const rows = await pool.query('SELECT id FROM match_history WHERE id > $1', [lastMatch]);
-    check('8. The database is updated and history is saved (' + added + ' matches)',
-      added > 0 && rows.rowCount === added && off(kabir) <= 40);
+    check('9. The database is updated and history is saved (' + added + ' matches)',
+      added > 0 && rows.rowCount === added && off(kabir) <= 25);
   } catch (error) {
     console.log('!! Test crashed: ' + error.message);
     failed++;
