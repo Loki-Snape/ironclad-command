@@ -18,6 +18,7 @@ const DRAW_REASON_TEXT = {
   no_damage: 'No damage was dealt for too many turns.',
   repetition: 'The same position repeated too many times.',
   no_moves: 'A player is trapped with no possible moves, and no enemy can ever reach them.',
+  agreement: 'Both players agreed to a draw.',
   debug: 'Draw triggered by a debug command.',
 };
 
@@ -56,7 +57,7 @@ function App() {
     };
     const onRejoined = (payload) => {
       saveRoom(payload.roomId);
-      setGameData({ roomId: payload.roomId, gameState: payload.gameState, opponentDisconnected: payload.opponentDisconnected });
+      setGameData({ roomId: payload.roomId, gameState: payload.gameState, opponentDisconnected: payload.opponentDisconnected, pendingDrawOffer: payload.pendingDrawOffer });
       setBattleKey((k) => k + 1);
       setScreen('battle');
     };
@@ -225,6 +226,11 @@ function App() {
           {gameResult.reason === 'forfeit' && (
             <p className="text-sm text-gray-300 mb-2">
               {gameResult.isCurrentUserWinner ? 'Your opponent disconnected and forfeited.' : 'You forfeited by disconnecting.'}
+            </p>
+          )}
+          {gameResult.reason === 'resign' && (
+            <p className="text-sm text-gray-300 mb-2">
+              {gameResult.isCurrentUserWinner ? 'Your opponent resigned.' : 'You resigned.'}
             </p>
           )}
           {change != null && (
