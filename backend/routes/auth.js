@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../config/db');
 const bcrypt = require('bcryptjs');
+const { UNIT_TYPES, DEFAULT_SQUAD, validateDeck } = require('../config/units');
 
 // POST /signup
 router.post('/signup', async (req, res) => {
@@ -185,6 +186,54 @@ router.get('/profile/:userId', async (req, res) => {
   } catch (error) {
     console.error('Profile error:', error);
     return res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// GET /deck - the logged-in user's saved deck, or the default squad
+router.get('/deck', async (req, res) => {
+  try {
+    if (!req.session || !req.session.userId) {
+      return res.status(401).json({ success: false, error: 'Not authenticated' });
+    }
+    const result = await pool.query(
+      'SELECT slot1, slot2, slot3 FROM user_decks WHERE user_id = $1',
+      [req.session.userId]
+    );
+    const row = result.rows[0];
+    const saved = row ? [row.slot1, row.slot2, row.slot3] : null;
+    const usable = saved !== null && validateDeck(saved).ok;
+    return res.status(200).json({
+      success: true,
+      deck: usable ? saved : DEFAULT_SQUAD,
+      isDefault: !usable,
+      available: Object.keys(UNIT_TYPES)
+    });
+  } catch (error) {
+    console.error('Get deck error:', error);
+    return res.status(500).json({ success: false, error: 'Could not load deck' });
+  }
+});
+
+// PUT /deck - save the logged-in user's deck
+router.put('/deck', async (req, res) => {
+  try {
+    if (!req.session || !req.session.userId) {
+      return res.status(401).json({ success: false, error: 'Not authenticated' });
+    }
+    const { deck } = req.body || {};
+    const check = validateDeck(deck);
+    if (!check.ok) {
+      return res.status(400).json({ success: false, error: check.reason });
+    }
+    await pool.query(
+      `INSERT INTO user_decks (user_id, slot1, slot2, slot3) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (user_id) DO UPDATE SET slot1 = EXCLUDED.slot1, slot2 = EXCLUDED.slot2, slot3 = EXCLUDED.slot3`,
+      [req.session.userId, deck[0], deck[1], deck[2]]
+    );
+    return res.status(200).json({ success: true, deck });
+  } catch (error) {
+    console.error('Save deck error:', error);
+    return res.status(500).json({ success: false, error: 'Could not save deck' });
   }
 });
 

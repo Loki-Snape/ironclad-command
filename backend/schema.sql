@@ -5,6 +5,7 @@ CREATE TABLE users (
   elo_rating INT DEFAULT 1200 CHECK (elo_rating >= 0),
   wins INT DEFAULT 0,
   losses INT DEFAULT 0,
+  draws INT DEFAULT 0,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -21,3 +22,11 @@ CREATE TABLE match_history (
 );
 
 CREATE INDEX idx_users_elo ON users(elo_rating DESC);
+
+CREATE TABLE user_decks (
+  user_id INT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  slot1 VARCHAR(30) NOT NULL DEFAULT 'Assault',
+  slot2 VARCHAR(30) NOT NULL DEFAULT 'Sniper',
+  slot3 VARCHAR(30) NOT NULL DEFAULT 'Support',
+  CHECK (slot1 <> slot2 AND slot1 <> slot3 AND slot2 <> slot3)
+);

@@ -235,8 +235,17 @@ function planBlastAbsorption(units, bomber, hits, choice) {
   return { needsChoice: false, protectorId: protector.id, absorbedIds, appliedHits, protectorAbsorbsAfter, protectorDies: protectorAbsorbsAfter <= 0 };
 }
 
+// A deck is an array of unit type names, one per spawn slot, with no duplicates.
+function validateDeck(deck) {
+  if (!Array.isArray(deck) || deck.length !== DEFAULT_SQUAD.length) return { ok: false, reason: 'bad_shape' };
+  const known = deck.every((t) => typeof t === 'string' && Object.prototype.hasOwnProperty.call(UNIT_TYPES, t));
+  if (!known) return { ok: false, reason: 'unknown_unit' };
+  if (new Set(deck).size !== deck.length) return { ok: false, reason: 'duplicate_unit' };
+  return { ok: true };
+}
+
 module.exports = {
-  UNIT_TYPES, DEFAULT_SQUAD, getUnitConfig, createUnit, getAttackProfile, isValidMove,
+  UNIT_TYPES, DEFAULT_SQUAD, validateDeck, getUnitConfig, createUnit, getAttackProfile, isValidMove,
   getAbility, getThreatRange, resolveDetonation, resolveHeal, hasHealTarget,
   getProtectorFor, absorbsAfterDamage, planAttackRedirect, planBlastAbsorption,
 };
