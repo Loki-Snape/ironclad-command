@@ -8,6 +8,7 @@ import LeaderboardScreen from './components/LeaderboardScreen';
 import ProfileScreen from './components/ProfileScreen';
 import LiveGamesScreen from './components/LiveGamesScreen';
 import SpectatorScreen from './components/SpectatorScreen';
+import HowToPlayScreen from './components/HowToPlayScreen';
 import { checkSession, logout } from './api/auth';
 import { socket } from './socket';
 
@@ -38,6 +39,7 @@ function App() {
   const [battleKey, setBattleKey] = useState(0);
   const userIdRef = useRef(null);
   const [watchRoomId, setWatchRoomId] = useState(null);
+  const [showHelp, setShowHelp] = useState(false);
   const watchingRef = useRef(false);
   useEffect(() => { watchingRef.current = screen === 'watch'; }, [screen]);
   const refreshUser = () => { checkSession().then((u) => { if (u) setUser(u); }).catch(() => {}); };
@@ -67,6 +69,7 @@ function App() {
       setPractice(!!payload.gameState.practice);
       setGameData({ roomId: payload.roomId, gameState: payload.gameState, opponentDisconnected: payload.opponentDisconnected, pendingDrawOffer: payload.pendingDrawOffer, log: payload.log || [], playerInfo: payload.playerInfo || {}, pendingChoice: payload.pendingChoice });
       setBattleKey((k) => k + 1);
+      setShowHelp(false);
       setScreen('battle');
     };
     const onRejoinFailed = () => {
@@ -183,8 +186,12 @@ function App() {
     );
   }
 
+  if (showHelp && screen === 'home') {
+    return <HowToPlayScreen onBack={() => setShowHelp(false)} />;
+  }
+
   if (!user) {
-    return <AuthScreen onAuthSuccess={(u) => { setUser(u); userIdRef.current = u.id; setScreen('home'); }} />;
+    return <AuthScreen onHowToPlay={() => setShowHelp(true)} onAuthSuccess={(u) => { setUser(u); userIdRef.current = u.id; setScreen('home'); }} />;
   }
 
   if (screen === 'notice' && notice) {
@@ -374,6 +381,7 @@ function App() {
       onFindMatch={() => { setPractice(false); setScreen('matchmaking'); }}
       onPlayBots={() => { setPractice(true); setScreen('matchmaking'); }}
       onWatchLive={() => setScreen('live')}
+      onHowToPlay={() => setShowHelp(true)}
       onViewLeaderboard={() => setScreen('leaderboard')}
       onViewProfile={() => setScreen('profile')}
       onLogout={handleLogout}

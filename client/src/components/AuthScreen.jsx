@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { signup, login } from '../api/auth';
 
-export default function AuthScreen({ onAuthSuccess }) {
+export default function AuthScreen({ onAuthSuccess, onHowToPlay }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [isSignup, setIsSignup] = useState(false);
@@ -56,6 +56,9 @@ export default function AuthScreen({ onAuthSuccess }) {
         <div className="text-center text-sm text-[#00D2FF] cursor-pointer" onClick={() => setIsSignup(!isSignup)}>
           {isSignup ? 'Already have an account? Log in' : "Don't have an account? Sign up"}
         </div>
+        <button type="button" className="block w-full text-center text-sm text-gray-400 underline hover:text-[#00D2FF]" onClick={onHowToPlay}>
+          New here? How to play
+        </button>
       </div>
     </div>
   );
