@@ -26,6 +26,9 @@ const drawOfferStats = {};    // roomId -> { [userId]: { count: 0, blockedUntilO
 const DRAW_OFFER_TIMEOUT_MS = 30000;
 const MAX_DRAW_OFFERS = 3;
 const DRAW_OFFER_COOLDOWN_TURNS = 3;
+const pendingChoices = {};    // roomId -> a detonation waiting for the defender to pick. NEVER store this inside the game object.
+const ABSORB_CHOICE_SECONDS = parseInt(process.env.ABSORB_CHOICE_SECONDS, 10) || 20;
+const LOCKED_WHILE_CHOOSING = new Set(['MOVE_UNIT', 'ATTACK_UNIT', 'END_TURN', 'USE_ABILITY', 'OFFER_DRAW', 'RESPOND_DRAW', 'DEBUG_SET_UNITS']);
 const LAST = GRID_SIZE - 1;
 const MID = Math.floor(GRID_SIZE / 2);
 const P1_SPAWNS = [[0, 0], [MID, 0], [LAST, 0]];
@@ -34,6 +37,12 @@ const P2_SPAWNS = [[LAST, LAST], [MID, LAST], [0, LAST]];
 function initGameSockets(io) {
   io.on('connection', (socket) => {
     console.log('Socket connected:', socket.id);
+
+    // While a defender is choosing, drop every event that would change the match. RESIGN still works.
+    socket.use(([event, payload], next) => {
+      if (LOCKED_WHILE_CHOOSING.has(event) && payload && pendingChoices[payload.roomId]) return;
+      next();
+    });
 
     socket.on('FIND_MATCH', ({ userId, username }) => {
       socket.userId = userId;
@@ -343,58 +352,30 @@ function initGameSockets(io) {
         return;
       }
       // An enemy Protector absorbs hits on its teammates. If it has fewer absorptions left than there are hits,
-      // the server chooses for now (most damaged units first).
-      let plan = planBlastAbsorption(game.units, unit, result.hits, null);
+      // its owner chooses which units it shields.
+      const plan = planBlastAbsorption(game.units, unit, result.hits, null);
       if (plan.needsChoice) {
-        plan = planBlastAbsorption(game.units, unit, result.hits, autoAbsorbChoice(game.units, plan));
+        requestAbsorbChoice(io, roomId, game, unit, result, plan, ability.cost);
+        return;
       }
-      const blastFrom = { x: unit.x, y: unit.y };
-      unit.x = result.blastX;
-      unit.y = result.blastY;
-      const protector = plan.protectorId ? game.units.find(u => u.id === plan.protectorId) : null;
-      let remaining = protector ? plan.protectorAbsorbsAfter + plan.absorbedIds.length : 0;
-      if (protector) {
-        protector.absorbsLeft = plan.protectorAbsorbsAfter;
-        if (plan.protectorDies) protector.hp = 0;
+      applyDetonation(io, roomId, game, unit, result, plan, ability.cost);
+    });
+
+    socket.on('CHOOSE_ABSORB', ({ roomId, unitIds } = {}) => {
+      const pending = pendingChoices[roomId];
+      const game = activeGames[roomId];
+      if (!pending || !game || endingRooms.has(roomId)) return;
+      if (socket.userId !== pending.defenderId) {
+        socket.emit('ABSORB_CHOICE_REJECTED', { reason: 'not_defender' });
+        return;
       }
-      const victims = [];
-      for (const hit of plan.appliedHits) {
-        const victim = game.units.find(u => u.id === hit.unitId);
-        victim.hp = hit.hpAfter;
-        if (typeof victim.absorbsLeft === 'number') victim.absorbsLeft = absorbsAfterDamage(victim);
-        victims.push({ victim, hit });
+      const bomber = game.units.find(u => u.id === pending.bomberId);
+      const plan = planBlastAbsorption(game.units, bomber, pending.result.hits, unitIds);
+      if (plan.needsChoice) {
+        socket.emit('ABSORB_CHOICE_REJECTED', { reason: 'invalid_choice' });
+        return;
       }
-      unit.hp = 0;
-      game.actionPoints -= ability.cost;
-      game.actionsThisTurn += 1;
-      if (plan.appliedHits.length > 0) game.damageThisTurn = true;
-      io.to(roomId).emit('STATE_UPDATED', game);
-      addLog(io, roomId, { type: 'detonate', owner: unit.owner, unitId: unit.id, unitType: unit.type, from: blastFrom, to: { x: result.blastX, y: result.blastY } });
-      for (const id of plan.absorbedIds) {
-        const absorbedUnit = game.units.find(u => u.id === id);
-        remaining -= 1;
-        addLog(io, roomId, { type: 'absorb', owner: protector.owner, protectorId: protector.id, protectorType: protector.type, attackerId: unit.id, attackerType: unit.type, attackerOwner: unit.owner, targetId: absorbedUnit.id, targetType: absorbedUnit.type, absorbsLeft: remaining });
-      }
-      for (const { victim, hit } of victims) {
-        addLog(io, roomId, { type: 'blast_hit', unitId: victim.id, unitType: victim.type, owner: victim.owner, enemy: hit.enemy, damage: hit.damage, hpBefore: hit.hpBefore, hpAfter: hit.hpAfter });
-      }
-      for (const { victim } of victims) {
-        if (victim.hp <= 0) addLog(io, roomId, { type: 'destroyed', unitId: victim.id, unitType: victim.type, owner: victim.owner });
-      }
-      if (protector && protector.hp <= 0 && !victims.some(({ victim }) => victim.id === protector.id)) {
-        addLog(io, roomId, { type: 'destroyed', unitId: protector.id, unitType: protector.type, owner: protector.owner });
-      }
-      addLog(io, roomId, { type: 'destroyed', unitId: unit.id, unitType: unit.type, owner: unit.owner });
-      const p1Alive = game.units.some(u => u.owner === game.players.p1.userId && u.hp > 0);
-      const p2Alive = game.units.some(u => u.owner === game.players.p2.userId && u.hp > 0);
-      if (!p1Alive && !p2Alive) {
-        console.log('Draw (mutual_destruction) in room', roomId);
-        endGameDraw(io, roomId, game, 'mutual_destruction');
-      } else if (!p1Alive || !p2Alive) {
-        const winnerId = p1Alive ? game.players.p1.userId : game.players.p2.userId;
-        const loserId = p1Alive ? game.players.p2.userId : game.players.p1.userId;
-        endGame(io, roomId, game, winnerId, loserId);
-      }
+      finishAbsorbChoice(io, roomId, plan, false);
     });
 
     // DEBUG ONLY: remove before final hardening commit
@@ -472,7 +453,8 @@ function initGameSockets(io) {
         opponentDisconnected,
         pendingDrawOffer: pendingDrawOffers[roomId] ? { from: pendingDrawOffers[roomId].from } : null,
         log: gameLogs[roomId] ? gameLogs[roomId].entries : [],
-        playerInfo: playerInfos[roomId] || {}
+        playerInfo: playerInfos[roomId] || {},
+        pendingChoice: choicePayload(roomId)
       });
     });
 
@@ -510,6 +492,7 @@ function initGameSockets(io) {
       if (disconnectTimers[roomId][otherId]) {
         clearDisconnectTimers(roomId);
         clearDrawOffer(roomId);
+        clearPendingChoice(roomId);
         delete positionCounts[roomId];
         delete gameLogs[roomId];
         delete playerInfos[roomId];
@@ -565,6 +548,115 @@ function autoAbsorbChoice(units, plan) {
     .sort((a, b) => a.hp - b.hp)
     .slice(0, plan.count)
     .map((u) => u.id);
+}
+
+function clearPendingChoice(roomId) {
+  const pending = pendingChoices[roomId];
+  if (pending) {
+    clearTimeout(pending.timer);
+    delete pendingChoices[roomId];
+  }
+}
+
+// What clients are told about a pending choice (also sent in REJOINED), or null.
+function choicePayload(roomId) {
+  const pending = pendingChoices[roomId];
+  const game = activeGames[roomId];
+  if (!pending || !game) return null;
+  return {
+    roomId,
+    defenderId: pending.defenderId,
+    count: pending.count,
+    options: pending.options.map((id) => {
+      const u = game.units.find((x) => x.id === id);
+      return { unitId: u.id, unitType: u.type, hp: u.hp, maxHp: u.maxHp };
+    }),
+    secondsLeft: Math.max(0, Math.ceil((pending.deadline - Date.now()) / 1000))
+  };
+}
+
+// Pauses a detonation: nothing is applied until the defender chooses or the time runs out.
+function requestAbsorbChoice(io, roomId, game, unit, result, plan, cost) {
+  const protector = game.units.find((u) => u.id === plan.protectorId);
+  const timer = setTimeout(() => {
+    const pending = pendingChoices[roomId];
+    const g = activeGames[roomId];
+    if (!pending || !g || endingRooms.has(roomId)) return;
+    const bomber = g.units.find((u) => u.id === pending.bomberId);
+    const autoPlan = planBlastAbsorption(g.units, bomber, pending.result.hits, autoAbsorbChoice(g.units, pending));
+    finishAbsorbChoice(io, roomId, autoPlan, true);
+  }, ABSORB_CHOICE_SECONDS * 1000);
+  pendingChoices[roomId] = {
+    defenderId: protector.owner,
+    bomberId: unit.id,
+    result,
+    cost,
+    options: plan.options,
+    count: plan.count,
+    timer,
+    deadline: Date.now() + ABSORB_CHOICE_SECONDS * 1000
+  };
+  io.to(roomId).emit('ABSORB_CHOICE_REQUIRED', choicePayload(roomId));
+}
+
+function finishAbsorbChoice(io, roomId, plan, auto) {
+  const pending = pendingChoices[roomId];
+  const game = activeGames[roomId];
+  const bomber = game.units.find((u) => u.id === pending.bomberId);
+  clearPendingChoice(roomId);
+  io.to(roomId).emit('ABSORB_CHOICE_RESOLVED', { roomId, defenderId: pending.defenderId, absorbedIds: plan.absorbedIds, auto });
+  applyDetonation(io, roomId, game, bomber, pending.result, plan, pending.cost);
+}
+
+// Applies a fully decided detonation: moves the bomber, damages units, writes the log and ends the match if needed.
+function applyDetonation(io, roomId, game, unit, result, plan, cost) {
+  const blastFrom = { x: unit.x, y: unit.y };
+  unit.x = result.blastX;
+  unit.y = result.blastY;
+  const protector = plan.protectorId ? game.units.find(u => u.id === plan.protectorId) : null;
+  let remaining = protector ? plan.protectorAbsorbsAfter + plan.absorbedIds.length : 0;
+  if (protector) {
+    protector.absorbsLeft = plan.protectorAbsorbsAfter;
+    if (plan.protectorDies) protector.hp = 0;
+  }
+  const victims = [];
+  for (const hit of plan.appliedHits) {
+    const victim = game.units.find(u => u.id === hit.unitId);
+    victim.hp = hit.hpAfter;
+    if (typeof victim.absorbsLeft === 'number') victim.absorbsLeft = absorbsAfterDamage(victim);
+    victims.push({ victim, hit });
+  }
+  unit.hp = 0;
+  game.actionPoints -= cost;
+  game.actionsThisTurn += 1;
+  if (plan.appliedHits.length > 0) game.damageThisTurn = true;
+  io.to(roomId).emit('STATE_UPDATED', game);
+  addLog(io, roomId, { type: 'detonate', owner: unit.owner, unitId: unit.id, unitType: unit.type, from: blastFrom, to: { x: result.blastX, y: result.blastY } });
+  for (const id of plan.absorbedIds) {
+    const absorbedUnit = game.units.find(u => u.id === id);
+    remaining -= 1;
+    addLog(io, roomId, { type: 'absorb', owner: protector.owner, protectorId: protector.id, protectorType: protector.type, attackerId: unit.id, attackerType: unit.type, attackerOwner: unit.owner, targetId: absorbedUnit.id, targetType: absorbedUnit.type, absorbsLeft: remaining });
+  }
+  for (const { victim, hit } of victims) {
+    addLog(io, roomId, { type: 'blast_hit', unitId: victim.id, unitType: victim.type, owner: victim.owner, enemy: hit.enemy, damage: hit.damage, hpBefore: hit.hpBefore, hpAfter: hit.hpAfter });
+  }
+  for (const { victim } of victims) {
+    if (victim.hp <= 0) addLog(io, roomId, { type: 'destroyed', unitId: victim.id, unitType: victim.type, owner: victim.owner });
+  }
+  if (protector && protector.hp <= 0 && !victims.some(({ victim }) => victim.id === protector.id)) {
+    addLog(io, roomId, { type: 'destroyed', unitId: protector.id, unitType: protector.type, owner: protector.owner });
+  }
+  addLog(io, roomId, { type: 'destroyed', unitId: unit.id, unitType: unit.type, owner: unit.owner });
+  const p1Alive = game.units.some(u => u.owner === game.players.p1.userId && u.hp > 0);
+  const p2Alive = game.units.some(u => u.owner === game.players.p2.userId && u.hp > 0);
+  if (!p1Alive && !p2Alive) {
+    console.log('Draw (mutual_destruction) in room', roomId);
+    endGameDraw(io, roomId, game, 'mutual_destruction');
+  } else if (!p1Alive || !p2Alive) {
+    const winnerId = p1Alive ? game.players.p1.userId : game.players.p2.userId;
+    const loserId = p1Alive ? game.players.p2.userId : game.players.p1.userId;
+    endGame(io, roomId, game, winnerId, loserId);
+  }
 }
 
 function addLog(io, roomId, entry) {
@@ -672,6 +764,7 @@ async function endGame(io, roomId, game, winnerId, loserId, reason = 'normal') {
   endingRooms.add(roomId);
   clearDisconnectTimers(roomId);
   clearDrawOffer(roomId);
+  clearPendingChoice(roomId);
   delete positionCounts[roomId];
   delete gameLogs[roomId];
   delete playerInfos[roomId];
@@ -717,6 +810,7 @@ async function endGameDraw(io, roomId, game, reason = 'stalemate') {
   endingRooms.add(roomId);
   clearDisconnectTimers(roomId);
   clearDrawOffer(roomId);
+  clearPendingChoice(roomId);
   delete positionCounts[roomId];
   delete gameLogs[roomId];
   delete playerInfos[roomId];

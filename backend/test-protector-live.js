@@ -51,6 +51,7 @@ function check(label, ok) {
   const T = latest.turn;
   const O = T === A.userId ? B.userId : A.userId;
   const mover = T === A.userId ? a : b;
+  const other = T === A.userId ? b : a;
   const unitOf = (id) => latest.units.find((u) => u.id === id);
   const mk = (id, type, owner, x, y, extra) => Object.assign({ id, type, owner, x, y }, extra || {});
   const count = (type) => entries.filter((e) => e.type === type).length;
@@ -123,7 +124,9 @@ function check(label, ok) {
     mk('O_P', 'Protector', O, 9, 9, { absorbsLeft: 1 }), mk('T_X', 'Assault', T, 0, 0),
   ], 3);
   await detonate(5, 5);
-  check('6. With 1 absorption left and 2 hits, the server protects the most damaged unit (Support stays at 30, Assault dies), and the Protector is destroyed',
+  other.emit('CHOOSE_ABSORB', { roomId, unitIds: ['O_S'] });
+  await wait(600);
+  check('6. With 1 absorption left and 2 hits, the defender chooses the protected unit (Support stays at 30, Assault dies), and the Protector is destroyed',
     unitOf('O_S').hp === 30 && unitOf('O_T').hp === 0 && unitOf('O_P').hp === 0 &&
     count('absorb') === 1 && entries.find((e) => e.type === 'absorb').targetId === 'O_S' &&
     count('blast_hit') === 1 && count('destroyed') === 3);
