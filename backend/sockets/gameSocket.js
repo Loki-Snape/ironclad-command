@@ -50,6 +50,25 @@ const MID = Math.floor(GRID_SIZE / 2);
 const P1_SPAWNS = [[0, 0], [MID, 0], [LAST, 0]];
 const P2_SPAWNS = [[LAST, LAST], [MID, LAST], [0, LAST]];
 
+function stopSpectating(socket) {
+  if (!socket.data.spectating) return;
+  socket.leave(socket.data.spectating);
+  delete socket.data.spectating;
+}
+
+// Matches that can be watched. Practice matches are private.
+// A match that is ending has no log any more, so it is left out.
+function listLiveGames() {
+  return Object.entries(activeGames)
+    .filter(([roomId, game]) => !game.practice && !endingRooms.has(roomId) && gameLogs[roomId])
+    .slice(0, 20)
+    .map(([roomId, game]) => {
+      const info = playerInfos[roomId] || {};
+      const describe = (p) => ({ username: p.username, elo: info[p.userId]?.elo ?? null });
+      return { roomId, p1: describe(game.players.p1), p2: describe(game.players.p2), turnNumber: gameLogs[roomId].turnNumber };
+    });
+}
+
 function initGameSockets(io) {
   setInterval(() => matchTick(io), 500);
   io.use((socket, next) => {
@@ -91,6 +110,7 @@ function initGameSockets(io) {
     });
 
     socket.on('FIND_MATCH', ({ userId, username }) => {
+      stopSpectating(socket);
       socket.userId = userId;
       socket.username = username;
       userSockets[userId] = socket.id;
@@ -111,6 +131,7 @@ function initGameSockets(io) {
 
     // Practice against Tuk-Tuk: starts at once and is never saved to the database.
     socket.on('PLAY_BOT', ({ userId, username }) => {
+      stopSpectating(socket);
       if (userRooms[userId]) return;
       socket.userId = userId;
       socket.username = username;
@@ -281,6 +302,7 @@ function initGameSockets(io) {
     if (debugEventsEnabled()) registerDebugEvents(socket, { io, activeGames, endGameDraw });
 
     socket.on('REJOIN_GAME', ({ userId }) => {
+      stopSpectating(socket);
       if (userId === undefined || userId === null) return;
       const roomId = userRooms[userId];
       const game = roomId ? activeGames[roomId] : null;
@@ -325,6 +347,36 @@ function initGameSockets(io) {
         playerInfo: playerInfos[roomId] || {},
         pendingChoice: choicePayload(roomId)
       });
+    });
+
+    socket.on('LIST_GAMES', () => {
+      socket.emit('GAMES_LIST', { games: listLiveGames() });
+    });
+
+    socket.on('SPECTATE_GAME', ({ roomId }) => {
+      stopSpectating(socket);
+      const viewerId = socket.data.userId ?? socket.userId;
+      if (userRooms[viewerId]) {
+        socket.emit('SPECTATE_FAILED', { reason: 'in_a_match' });
+        return;
+      }
+      if (!listLiveGames().some((g) => g.roomId === roomId)) {
+        socket.emit('SPECTATE_FAILED', { reason: 'not_found' });
+        return;
+      }
+      socket.join(roomId);
+      socket.data.spectating = roomId;
+      socket.emit('SPECTATE_STARTED', {
+        roomId,
+        gameState: activeGames[roomId],
+        log: gameLogs[roomId].entries,
+        playerInfo: playerInfos[roomId] || {},
+        pendingChoice: choicePayload(roomId)
+      });
+    });
+
+    socket.on('STOP_SPECTATING', () => {
+      stopSpectating(socket);
     });
 
     socket.on('disconnect', () => {
