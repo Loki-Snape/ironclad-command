@@ -1,6 +1,6 @@
 const { calculateElo } = require('../utils/elo');
 const pool = require('../config/db');
-const { createUnit, getUnitConfig, DEFAULT_SQUAD } = require('../config/units');
+const { createUnit, getUnitConfig, DEFAULT_SQUAD, getAttackProfile, isValidMove } = require('../config/units');
 
 let matchmakingQueue = [];
 const pendingTosses = {};
@@ -140,15 +140,14 @@ function initGameSockets(io) {
       if (!unit || unit.hp <= 0) return;
       const moveCost = getUnitConfig(unit.type).moveCost;
       if (game.actionPoints < moveCost) return;
-      const dist = Math.abs(unit.x - targetX) + Math.abs(unit.y - targetY);
-      const occupied = game.units.some(u => u.x === targetX && u.y === targetY);
-      if (dist === 1 && !occupied) {
-        unit.x = targetX;
-        unit.y = targetY;
-        game.actionPoints -= moveCost;
-        game.actionsThisTurn += 1;
-        io.to(roomId).emit('STATE_UPDATED', game);
-      }
+      const moveResult = isValidMove(unit, targetX, targetY, game.units, GRID_SIZE);
+      if (!moveResult.ok) return;
+      unit.x = targetX;
+      unit.y = targetY;
+      unit.firstMoveAvailable = false;
+      game.actionPoints -= moveCost;
+      game.actionsThisTurn += 1;
+      io.to(roomId).emit('STATE_UPDATED', game);
     });
 
     socket.on('ATTACK_UNIT', ({ roomId, attackerId, targetId }) => {
@@ -160,9 +159,11 @@ function initGameSockets(io) {
       const attackCost = getUnitConfig(attacker.type).attackCost;
       if (game.actionPoints < attackCost) return;
       if (target.owner === socket.userId) return;
+      const profile = getAttackProfile(attacker);
       const dist = Math.abs(attacker.x - target.x) + Math.abs(attacker.y - target.y);
-      if (dist > attacker.range) return;
-      target.hp = Math.max(0, target.hp - attacker.atk);
+      if (dist > profile.range) return;
+      target.hp = Math.max(0, target.hp - profile.atk);
+      if (typeof attacker.ammo === 'number' && attacker.ammo > 0) attacker.ammo -= 1;
       game.actionPoints -= attackCost;
       game.actionsThisTurn += 1;
       game.damageThisTurn = true;
@@ -434,7 +435,7 @@ function hasLegalAction(game, userId) {
       if (nx < 0 || nx >= GRID_SIZE || ny < 0 || ny >= GRID_SIZE) continue;
       if (!game.units.some(o => o.x === nx && o.y === ny)) return true; // any unit, alive or dead, blocks a cell
     }
-    if (enemies.some(e => Math.abs(u.x - e.x) + Math.abs(u.y - e.y) <= u.range)) return true;
+    if (enemies.some(e => Math.abs(u.x - e.x) + Math.abs(u.y - e.y) <= getAttackProfile(u).range)) return true;
   }
   return false;
 }
@@ -450,7 +451,7 @@ function enemyCanEverAttack(game, userId) {
     const queue = [[e.x, e.y]];
     while (queue.length > 0) {
       const [cx, cy] = queue.shift();
-      if (targets.some(t => Math.abs(cx - t.x) + Math.abs(cy - t.y) <= e.range)) return true;
+      if (targets.some(t => Math.abs(cx - t.x) + Math.abs(cy - t.y) <= getAttackProfile(e).range)) return true;
       for (const [dx, dy] of dirs) {
         const nx = cx + dx;
         const ny = cy + dy;
