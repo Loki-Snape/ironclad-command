@@ -19,6 +19,13 @@ const UNIT_TYPES = {
     attackSchedule: Object.freeze([25, 25, 15]),
     maxHeals: 3,
   }),
+  // Protector: passive. While alive with absorbsLeft > 0 it intercepts attacks aimed at its teammates (they hit it instead
+  // and do no damage). Damage it takes directly removes one absorption for every hpPerAbsorb HP lost. Weak normal attack, no abilities.
+  Protector: Object.freeze({
+    hp: 120, atk: 2, range: 2, moveCost: 1, attackCost: 2,
+    abilities: [], ammo: null, emptyAmmo: null, firstMoveSteps: 1,
+    maxAbsorbs: 3, hpPerAbsorb: 40,
+  }),
 };
 
 const DEFAULT_SQUAD = ['Assault', 'Sniper', 'Support'];
@@ -41,6 +48,7 @@ function createUnit(type, id, owner, x, y) {
     firstMoveAvailable: cfg.firstMoveSteps > 1,
     healsLeft: typeof cfg.maxHeals === 'number' ? cfg.maxHeals : null,
     revive: null,
+    absorbsLeft: typeof cfg.maxAbsorbs === 'number' ? cfg.maxAbsorbs : null,
   };
 }
 
@@ -168,7 +176,67 @@ function hasHealTarget(doctor, units) {
     u.id !== doctor.id && u.owner === doctor.owner && u.x === doctor.x + dx && u.y === doctor.y + dy && (u.hp <= 0 || u.hp < u.maxHp)));
 }
 
+// ---- Protector (passive) ----
+// A living Protector with absorbsLeft > 0 intercepts attacks aimed at its teammates. Damage it takes directly removes one
+// absorption for every hpPerAbsorb HP it has lost (absorbsLeft can never be more than ceil(hp / hpPerAbsorb)); healing never
+// gives absorptions back.
+
+// The living Protector of `owner` that still has absorptions left (ignoring the unit with id exceptId), or null.
+function getProtectorFor(units, owner, exceptId) {
+  return units.find((u) => u.owner === owner && u.hp > 0 && typeof u.absorbsLeft === 'number' && u.absorbsLeft > 0 && u.id !== exceptId) || null;
+}
+
+// The Protector's new absorbsLeft value after its HP changed (null for a unit that is not a Protector). Never goes up.
+function absorbsAfterDamage(unit) {
+  if (typeof unit.absorbsLeft !== 'number') return null;
+  if (unit.hp <= 0) return 0;
+  const per = getUnitConfig(unit.type).hpPerAbsorb;
+  return Math.min(unit.absorbsLeft, Math.ceil(unit.hp / per));
+}
+
+// Normal attack: is it redirected to a Protector? Returns { redirected: false } or
+// { redirected: true, protectorId, absorbsAfter, protectorDies }. Nothing is changed.
+function planAttackRedirect(units, attacker, target) {
+  if (target.owner === attacker.owner) return { redirected: false };
+  const protector = getProtectorFor(units, target.owner, target.id);
+  if (!protector) return { redirected: false };
+  const absorbsAfter = protector.absorbsLeft - 1;
+  return { redirected: true, protectorId: protector.id, absorbsAfter, protectorDies: absorbsAfter <= 0 };
+}
+
+// Enemy bomber blast: every unit hit (other than the Protector itself) that belongs to a player with a living Protector is one
+// attack for that Protector to absorb. `hits` is resolveDetonation(...).hits; only enemy hits (hit.enemy === true) can be absorbed.
+// If the Protector has fewer absorptions left than there are eligible hits, `choice` (an array of unit ids whose length equals the
+// absorptions left, all among the eligible hits) says which hits are absorbed; without a valid choice the result is
+// { needsChoice: true, protectorId, count, options } and nothing is decided.
+// Otherwise returns { needsChoice: false, protectorId (null if no Protector is involved), absorbedIds, appliedHits,
+// protectorAbsorbsAfter, protectorDies } where appliedHits are the hits that still land (including a hit on the Protector itself).
+function planBlastAbsorption(units, bomber, hits, choice) {
+  const none = { needsChoice: false, protectorId: null, absorbedIds: [], appliedHits: hits, protectorAbsorbsAfter: null, protectorDies: false };
+  const enemyHit = hits.find((h) => h.enemy);
+  if (!enemyHit) return none;
+  const protector = getProtectorFor(units, enemyHit.owner, null);
+  if (!protector) return none;
+  const eligible = hits.filter((h) => h.enemy && h.unitId !== protector.id);
+  if (eligible.length === 0) return none;
+  const k = protector.absorbsLeft;
+  let absorbed;
+  if (eligible.length <= k) {
+    absorbed = eligible;
+  } else {
+    const valid = Array.isArray(choice) && choice.length === k && new Set(choice).size === k &&
+      choice.every((id) => eligible.some((h) => h.unitId === id));
+    if (!valid) return { needsChoice: true, protectorId: protector.id, count: k, options: eligible.map((h) => h.unitId) };
+    absorbed = eligible.filter((h) => choice.includes(h.unitId));
+  }
+  const absorbedIds = absorbed.map((h) => h.unitId);
+  const appliedHits = hits.filter((h) => !absorbedIds.includes(h.unitId));
+  const protectorAbsorbsAfter = k - absorbed.length;
+  return { needsChoice: false, protectorId: protector.id, absorbedIds, appliedHits, protectorAbsorbsAfter, protectorDies: protectorAbsorbsAfter <= 0 };
+}
+
 module.exports = {
   UNIT_TYPES, DEFAULT_SQUAD, getUnitConfig, createUnit, getAttackProfile, isValidMove,
   getAbility, getThreatRange, resolveDetonation, resolveHeal, hasHealTarget,
+  getProtectorFor, absorbsAfterDamage, planAttackRedirect, planBlastAbsorption,
 };
