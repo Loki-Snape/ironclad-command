@@ -9,7 +9,7 @@ export default function AlmanacScreen({ onBack }) {
   useEffect(() => { window.scrollTo(0, 0); }, []);
 
   return (
-    <div className="min-h-screen bg-[#0B0E14] px-3 pt-16 pb-10">
+    <div className="board-bg min-h-screen px-3 pt-16 pb-10">
       <button
         className="fixed top-4 left-4 bg-[#1A202C] border border-cyan-500/20 text-[#00D2FF] text-sm px-3 py-1.5 rounded hover:bg-[#252b3d] transition z-50"
         onClick={onBack}
@@ -20,7 +20,7 @@ export default function AlmanacScreen({ onBack }) {
         <h1 className="text-4xl font-bold text-[#00D2FF] text-center">ALMANAC</h1>
         <div className="grid gap-3 sm:grid-cols-2">
           {ALMANAC.map((u) => (
-            <section key={u.type} className="bg-[#1A202C] border border-cyan-500/20 rounded-lg p-4 text-sm text-gray-300 space-y-2">
+            <section key={u.type} className="bg-[#1A202C] border border-cyan-500/20 border-t-4 border-t-[#00D2FF] rounded-lg p-4 text-sm text-gray-300 space-y-2">
               <div className="flex items-center gap-3">
                 <UnitIcon type={u.type} className="w-8 h-8 text-[#00D2FF]" />
                 <div>

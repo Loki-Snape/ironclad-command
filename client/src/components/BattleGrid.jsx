@@ -440,18 +440,19 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
           >
             OFFER DRAW
           </button>
-          {!confirmingResign ? (
-            <button
-              className="bg-[#1A202C] border border-cyan-500/20 text-[#FF2E63] text-sm px-3 py-1.5 rounded"
-              onClick={() => setConfirmingResign(true)}
-            >
-              RESIGN
-            </button>
-          ) : (
-            <>
-              <span className="text-sm text-gray-300">Resign and lose the match?</span>
+          <button
+            className="bg-[#1A202C] border border-cyan-500/20 text-[#FF2E63] text-sm px-3 py-1.5 rounded"
+            onClick={() => setConfirmingResign(true)}
+          >
+            RESIGN
+          </button>
+        </div>
+        {confirmingResign && (
+          <div className="border border-[#FF2E63] bg-[#FF2E63]/10 text-[#FF2E63] text-sm rounded px-4 py-2 w-full text-center">
+            <p className="mb-2">Resign and lose the match?</p>
+            <div className="flex justify-center gap-2">
               <button
-                className="bg-[#FF2E63] text-[#0B0E14] font-semibold px-3 py-1.5 rounded text-sm"
+                className="bg-[#FF2E63] text-[#0B0E14] font-semibold px-3 py-1 rounded"
                 onClick={() => {
                   socket.emit('RESIGN', { roomId: gameData.roomId });
                   setConfirmingResign(false);
@@ -460,14 +461,14 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver, onGame
                 YES, RESIGN
               </button>
               <button
-                className="bg-[#1A202C] border border-cyan-500/20 text-[#00D2FF] text-sm px-3 py-1.5 rounded"
+                className="bg-[#1A202C] border border-cyan-500/20 text-[#00D2FF] px-3 py-1 rounded"
                 onClick={() => setConfirmingResign(false)}
               >
                 CANCEL
               </button>
-            </>
-          )}
-        </div>
+            </div>
+          </div>
+        )}
         {drawOffer && drawOffer.from === currentUserId && (
           <p className="text-[#FFB800] text-sm">Draw offer sent. Waiting for opponent...</p>
         )}

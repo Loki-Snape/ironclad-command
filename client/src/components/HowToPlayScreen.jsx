@@ -12,7 +12,7 @@ const SPANS = { 1: 'col-span-1', 2: 'col-span-2', 3: 'col-span-3' };
 
 function Section({ title, children }) {
   return (
-    <section className="bg-[#1A202C] border border-cyan-500/20 rounded-lg p-4">
+    <section className="bg-[#1A202C] border border-cyan-500/20 border-t-4 border-t-[#00D2FF] rounded-lg p-4">
       <h2 className="text-lg font-semibold text-[#00D2FF] mb-2">{title}</h2>
       <div className="text-gray-300 text-sm leading-relaxed space-y-2">{children}</div>
     </section>
@@ -23,7 +23,7 @@ export default function HowToPlayScreen({ onBack }) {
   useEffect(() => { window.scrollTo(0, 0); }, []);
 
   return (
-    <div className="min-h-screen bg-[#0B0E14] px-3 pt-16 pb-10">
+    <div className="board-bg min-h-screen px-3 pt-16 pb-10">
       <button
         className="fixed top-4 left-4 bg-[#1A202C] border border-cyan-500/20 text-[#00D2FF] text-sm px-3 py-1.5 rounded hover:bg-[#252b3d] transition z-50"
         onClick={onBack}

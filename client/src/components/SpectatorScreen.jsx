@@ -60,7 +60,7 @@ export default function SpectatorScreen({ roomId, onBack }) {
 
   if (!view) {
     return (
-      <div className="min-h-screen bg-[#0B0E14] flex flex-col items-center p-4 gap-6">
+      <div className="board-bg min-h-screen flex flex-col items-center p-4 gap-6">
         {back}
         <p className="text-gray-300">{error || 'Joining match...'}</p>
       </div>

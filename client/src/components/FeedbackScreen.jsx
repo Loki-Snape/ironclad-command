@@ -30,14 +30,14 @@ export default function FeedbackScreen({ onBack }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#0B0E14] px-3 pt-16 pb-10">
+    <div className="board-bg min-h-screen px-3 pt-16 pb-10">
       <button
         className="fixed top-4 left-4 bg-[#1A202C] border border-cyan-500/20 text-[#00D2FF] text-sm px-3 py-1.5 rounded hover:bg-[#252b3d] transition z-50"
         onClick={onBack}
       >
         &lt; Back
       </button>
-      <div className="max-w-md mx-auto space-y-4">
+      <div className="max-w-md mx-auto space-y-4 bg-[#1A202C] border border-cyan-500/20 border-t-4 border-t-[#00D2FF] rounded-lg p-5">
         <h1 className="text-3xl font-bold text-[#00D2FF] text-center">BUGS AND FEEDBACK</h1>
         <div className="grid grid-cols-2 gap-2">
           {TYPES.map((t) => (
@@ -58,7 +58,7 @@ export default function FeedbackScreen({ onBack }) {
             onChange={(e) => { setMessage(e.target.value); setStatus(null); }}
             maxLength={2000}
             rows={7}
-            className="mt-2 w-full px-3 py-2 bg-[#1A202C] border border-cyan-500/20 rounded text-white focus:outline-none focus:border-[#00D2FF]"
+            className="mt-2 w-full px-3 py-2 bg-[#0B0E14] border border-cyan-500/20 rounded text-white focus:outline-none focus:border-[#00D2FF]"
           />
         </label>
         <div className="text-xs space-y-1">
