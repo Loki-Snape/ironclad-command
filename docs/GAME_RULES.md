@@ -144,8 +144,10 @@ Skip, damage, repetition and no-move draws are checked when a turn ends.
   in health, or if there has been no damage for 12 turns and it is not ahead.
 - Each bot is kept within 75 points of its home rating by recorded bot-vs-bot
   matches. Jai has only the lower limit and is kept above all other bots.
-- Play with Bots: Tuk-Tuk joins at once with a random deck. Nothing is saved
-  and no rating changes.
+- Play with Bots: choose Rotu Baba, Nalla Nikama, Chammu Chacha or Tuk-Tuk
+  (easiest to hardest). The bot joins at once. The first three use a random
+  deck. Tuk-Tuk sees your deck and brings one that counters it. Nothing is
+  saved and no rating changes.
 
 ## 14. Spectating
 

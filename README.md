@@ -66,7 +66,8 @@ client.
 - ELO ratings, leaderboard and player profiles.
 - Matchmaking by rating, with a search timer and expected wait.
 - Bot accounts on the ladder that join when no player is found. They are not labelled in game.
-- Play with Bots: unrated practice against Tuk-Tuk.
+- Play with Bots: unrated practice with four levels (Rotu Baba, Nalla Nikama,
+  Chammu Chacha and Tuk-Tuk). Tuk-Tuk picks a deck to counter yours.
 - Signed socket authentication, and rate limits on logins, signups and game events.
 - Match history: past matches listed on the profile screen.
 - Spectator mode: WATCH LIVE lets a logged-in player watch an ongoing match without making moves.
@@ -91,7 +92,7 @@ client.
 
 1. Sign up or log in.
 2. Optional: open **My Profile** and save a deck.
-3. Click **Find Match** and guess a number from 1 to 100. Or click **Play with Bots** to practise.
+3. Click **Find Match** and guess a number from 1 to 100. Or click **Play with Bots**, pick a level and practise.
 4. On your turn, click one of your mechs, then a highlighted tile or enemy.
    Use the **Ability** button for the Bomber and Doctor.
 5. Destroy all enemy mechs to win.
@@ -199,7 +200,7 @@ Run from the project root, for example: node backend/test-units.js
 | Nothing                       | test-units, test-detonation, test-heal, test-protector, test-draw-logic, test-actions, test-bot-ai, test-bot-history, test-debug-guard, test-almanac |
 | Running server                | test-assault-move, test-move-log, test-rejoin, test-deck, test-deck-match, test-leaderboard, test-bot-match, test-practice, test-socket-auth, test-rate-limit, test-feedback |
 | Server with ENABLE_DEBUG_DRAW | test-detonate, test-heal-live, test-protector-live, test-absorb-choice-live |
-| Running server and database (backend/.env) | test-history |
+| Running server and database (backend/.env) | test-history, test-errors |
 | Running server with ALLOW_TEST_SOCKETS=true | test-spectate |
 | Server with ENABLE_DEBUG_DRAW=true, ALLOW_TEST_SOCKETS=true, and 2 user ids | test-draw |
 
@@ -272,6 +273,7 @@ This project was built incrementally, commit by commit, following a deliberately
 22. Game rules, almanac and architecture documents
 23. ELO matchmaking, ladder bots, practice mode and bot rating balance
 24. Socket authentication, rate limits and production-safe debug events
+25. Practice bot levels, a stronger boss bot and hidden server errors
 
 At each stage, changes were verified with real output (server logs, curl responses, or live two-browser-window tests) before moving forward, rather than trusting that generated code worked without proof.
 
@@ -357,11 +359,6 @@ None of these are built yet.
 - **Engineer:** builds a temporary barrier that blocks movement.
 - **Scout:** moves 2 tiles for 1 AP but hits weakly.
 - **Artillery:** very long range, but cannot hit enemies next to it.
-
-**Practice bot levels**
-
-- More bots in Play with Bots, from Beginner up to the hardest, so players
-  can improve step by step.
 
 **Other**
 

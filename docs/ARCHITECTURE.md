@@ -25,6 +25,7 @@ cookie is first-party. Sessions are stored in Postgres.
 - backend/utils/elo.js: rating calculation.
 - backend/engine/actions.js: game actions shared by sockets and bots.
 - backend/engine/botAI.js, botProfiles.js: how bots choose moves.
+- backend/engine/counterDecks.js: the deck Tuk-Tuk uses against each player deck.
 - backend/engine/matchmaking.js: rating window and bot join delay.
 - backend/engine/botBalance.js: keeps bot ratings in range.
 - client/src/App.jsx: screen state machine (no router).
@@ -37,7 +38,8 @@ cookie is first-party. Sessions are stored in Postgres.
 ## Match lifecycle
 
 1. FIND_MATCH puts a player in the queue, which pairs close ratings or adds a
-   bot. PLAY_BOT starts a practice match at once.
+   bot. PLAY_BOT (`{ level }`) starts a practice match at once. An unknown
+   level becomes Tuk-Tuk.
 2. TOSS_START is sent. Both decks and player ratings are loaded.
 3. Both send SUBMIT_GUESS. The server sends TOSS_RESULT, then GAME_STARTED
    after 3 seconds.
