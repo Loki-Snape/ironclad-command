@@ -11,6 +11,13 @@ const disconnectDeadlines = {}; // roomId -> { [userId]: timestamp in ms when th
 const endingRooms = new Set();
 const GRACE_SECONDS = parseInt(process.env.DISCONNECT_GRACE_SECONDS, 10) || 45;
 
+// Draw rules (Phase 2)
+const BOARD_SIZE = 5; // will be replaced by GRID_SIZE in the 11x11 phase
+const NO_DAMAGE_TURN_LIMIT = 2 * BOARD_SIZE; // 10 on 5x5, 22 on 11x11
+const IDLE_TURN_LIMIT = 4;   // A skips, B skips, A skips, B skips
+const REPETITION_LIMIT = 3;  // same position, same player to move
+const positionCounts = {};   // roomId -> { [positionKey]: count }. NEVER store this inside the game object.
+
 function initGameSockets(io) {
   io.on('connection', (socket) => {
     console.log('Socket connected:', socket.id);
@@ -89,8 +96,14 @@ function initGameSockets(io) {
           players: toss.players,
           turn: winnerId,
           actionPoints: 3,
-          units: toss.gameSetup.units
+          units: toss.gameSetup.units,
+          actionsThisTurn: 0,
+          damageThisTurn: false,
+          idleTurns: 0,
+          turnsSinceDamage: 0,
+          noDamageLimit: NO_DAMAGE_TURN_LIMIT
         };
+        recordPosition(roomId, activeGames[roomId]);
 
         io.to(roomId).emit('TOSS_RESULT', {
           target,
@@ -262,6 +275,47 @@ function clearDisconnectTimers(roomId) {
     delete disconnectTimers[roomId];
   }
   delete disconnectDeadlines[roomId];
+}
+
+function positionKey(game) {
+  const parts = game.units
+    .filter(u => u.hp > 0)
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map(u => u.id + ':' + u.x + ',' + u.y + ':' + u.hp);
+  return game.turn + '|' + parts.join(';');
+}
+
+function recordPosition(roomId, game) {
+  if (!positionCounts[roomId]) positionCounts[roomId] = {};
+  const key = positionKey(game);
+  positionCounts[roomId][key] = (positionCounts[roomId][key] || 0) + 1;
+  return positionCounts[roomId][key];
+}
+
+function hasLegalAction(game, userId) {
+  const mine = game.units.filter(u => u.owner === userId && u.hp > 0);
+  const enemies = game.units.filter(u => u.owner !== userId && u.hp > 0);
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  for (const u of mine) {
+    for (const [dx, dy] of dirs) {
+      const nx = u.x + dx;
+      const ny = u.y + dy;
+      if (nx < 0 || nx >= BOARD_SIZE || ny < 0 || ny >= BOARD_SIZE) continue;
+      if (!game.units.some(o => o.x === nx && o.y === ny)) return true; // any unit, alive or dead, blocks a cell
+    }
+    if (enemies.some(e => Math.abs(u.x - e.x) + Math.abs(u.y - e.y) <= u.range)) return true;
+  }
+  return false;
+}
+
+function checkDrawReason(game, positionCount) {
+  const p1 = game.players.p1.userId;
+  const p2 = game.players.p2.userId;
+  if (!hasLegalAction(game, p1) && !hasLegalAction(game, p2)) return 'no_moves';
+  if (positionCount >= REPETITION_LIMIT) return 'repetition';
+  if (game.idleTurns >= IDLE_TURN_LIMIT) return 'mutual_skip';
+  if (game.turnsSinceDamage >= NO_DAMAGE_TURN_LIMIT) return 'no_damage';
+  return null;
 }
 
 async function endGame(io, roomId, game, winnerId, loserId, reason = 'normal') {
