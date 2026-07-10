@@ -1,0 +1,264 @@
+import { useState, useEffect } from 'react';
+import { socket } from '../socket';
+
+/**
+ * BattleGrid component renders the main 5x5 battlefield with HUD and legend.
+ * Props:
+ *   - gameData: { roomId: string, gameState: object }
+ *   - currentUserId: id of the logged‑in player
+ *   - onGameOver: callback invoked with enriched payload when the server emits 'GAME_OVER'
+ */
+export default function BattleGrid({ gameData, currentUserId, onGameOver }) {
+  // Initialise from the snapshot we received when the screen was shown
+  const [game, setGame] = useState(gameData.gameState);
+  const [selectedUnit, setSelectedUnit] = useState(null);
+
+  // ---------------------------------------------------------------------
+  // Socket listeners
+  // ---------------------------------------------------------------------
+  useEffect(() => {
+    const handleStateUpdated = (updatedGame) => {
+      setGame(updatedGame);
+    };
+    const handleGameOver = (payload) => {
+      // payload contains: winnerId, loserId, eloChanges (e.g., { p1: 15, p2: -15 })
+      const { winnerId, loserId, eloChanges } = payload;
+      const winnerUsername =
+        winnerId === game.players?.p1?.userId ? game.players?.p1?.username : game.players?.p2?.username;
+      const loserUsername =
+        loserId === game.players?.p1?.userId ? game.players?.p1?.username : game.players?.p2?.username;
+      const isCurrentUserWinner = winnerId === currentUserId;
+      const isP1 = currentUserId === game.players?.p1?.userId;
+      onGameOver({
+        winnerId,
+        loserId,
+        winnerUsername,
+        loserUsername,
+        eloChanges,
+        isCurrentUserWinner,
+        isP1,
+      });
+    };
+    socket.on('STATE_UPDATED', handleStateUpdated);
+    socket.on('GAME_OVER', handleGameOver);
+    return () => {
+      socket.off('STATE_UPDATED', handleStateUpdated);
+      socket.off('GAME_OVER', handleGameOver);
+    };
+  }, [onGameOver, currentUserId, game.players]);
+
+  // ---------------------------------------------------------------------
+  // Helper functions
+  // ---------------------------------------------------------------------
+  const getUnitAt = (x, y) =>
+    game?.units?.find((u) => u.x === x && u.y === y) || null;
+
+  const isCurrentPlayerTurn = () => game?.turn === currentUserId;
+
+  const isOwnedByCurrentPlayer = (unit) => unit && unit.owner === currentUserId;
+
+  const manhattanDist = (a, b) =>
+    Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+
+  // Move validation – exactly one tile away, empty, owned unit, and player's turn
+  const isValidMoveTarget = (x, y) => {
+    if (!selectedUnit) return false;
+    const unit = game.units.find((u) => u.id === selectedUnit);
+    if (!unit) return false;
+    if (!isOwnedByCurrentPlayer(unit)) return false;
+    if (!isCurrentPlayerTurn()) return false;
+    if (getUnitAt(x, y)) return false; // occupied
+    return manhattanDist({ x, y }, { x: unit.x, y: unit.y }) === 1;
+  };
+
+  // Attack validation – enemy unit alive and within attacker's range
+  const isValidAttackTarget = (enemy) => {
+    if (!selectedUnit) return false;
+    const attacker = game.units.find((u) => u.id === selectedUnit);
+    if (!attacker) return false;
+    if (!isCurrentPlayerTurn()) return false;
+    if (enemy.owner === currentUserId) return false; // not enemy
+    if (enemy.hp <= 0) return false; // dead
+    const distance = manhattanDist({ x: attacker.x, y: attacker.y }, { x: enemy.x, y: enemy.y });
+    return distance <= attacker.range;
+  };
+
+  // ---------------------------------------------------------------------
+  // Click handling
+  // ---------------------------------------------------------------------
+  const handleCellClick = (x, y) => {
+    const unit = getUnitAt(x, y);
+    if (!selectedUnit) {
+      // Select own living unit if it's the player's turn
+      if (unit && unit.hp > 0 && isOwnedByCurrentPlayer(unit) && isCurrentPlayerTurn()) {
+        setSelectedUnit(unit.id);
+      }
+      return;
+    }
+
+    // Deselect if clicking the selected unit again
+    if (unit && unit.id === selectedUnit) {
+      setSelectedUnit(null);
+      return;
+    }
+
+    // Attack handling
+    if (unit && isValidAttackTarget(unit)) {
+      socket.emit('ATTACK_UNIT', {
+        roomId: gameData.roomId,
+        attackerId: selectedUnit,
+        targetId: unit.id,
+      });
+      setSelectedUnit(null);
+      return;
+    }
+
+    // Move handling (empty cell)
+    if (!unit && isValidMoveTarget(x, y)) {
+      socket.emit('MOVE_UNIT', {
+        roomId: gameData.roomId,
+        unitId: selectedUnit,
+        targetX: x,
+        targetY: y,
+      });
+      setSelectedUnit(null);
+    }
+  };
+
+  const healthBarColor = (hpRatio) => {
+    if (hpRatio > 0.5) return '#00FF66'; // green
+    if (hpRatio > 0.25) return '#FFB800'; // amber
+    return '#FF2E63'; // red
+  };
+
+  const renderUnit = (unit) => {
+    const ownerColor = unit.owner === game.players?.p1?.userId ? '#00D2FF' : '#FF2E63';
+    const isDead = unit.hp <= 0;
+    const hpRatio = unit.maxHp ? unit.hp / unit.maxHp : 0;
+    const svgMap = {
+      Assault: (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 text-white" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2 L12 22 M2 12 L22 12" /></svg>
+      ),
+      Sniper: (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 text-white" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="8" /><line x1="12" y1="4" x2="12" y2="20" /><line x1="4" y1="12" x2="20" y2="12" /></svg>
+      ),
+      Support: (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 text-white" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+      ),
+    }[unit.type] || null;
+
+    return (
+      <div
+        className="relative flex items-center justify-center w-12 h-12 rounded-full"
+        style={{ backgroundColor: ownerColor, opacity: isDead ? 0.3 : 1 }}
+      >
+        {svgMap}
+        {/* Health bar */}
+        <div className="absolute bottom-0 left-1 right-1 h-1 bg-gray-700 rounded">
+          <div
+            className="h-full rounded"
+            style={{ width: `${hpRatio * 100}%`, backgroundColor: healthBarColor(hpRatio) }}
+          />
+        </div>
+      </div>
+    );
+  };
+
+  // ---------------------------------------------------------------------
+  // Grid rendering
+  // ---------------------------------------------------------------------
+  const rows = Array.from({ length: 5 }, (_, i) => i);
+  const cols = Array.from({ length: 5 }, (_, i) => i);
+
+  // Determine player side color for "YOU ARE" indicator
+  const youAreBlue = currentUserId === game?.players?.p1?.userId;
+  const youColor = youAreBlue ? '#00D2FF' : '#FF2E63';
+  const youSideLabel = youAreBlue ? 'BLUE' : 'RED';
+
+  return (
+    <div className="p-4 bg-[#0B0E14] min-h-screen flex flex-col items-center">
+      {/* HUD */}
+      <div className="w-full flex justify-between items-center mb-4 text-sm">
+        {/* Left side: YOU ARE + Turn indicator */}
+        <div className="flex items-center space-x-2">
+          <div className="flex items-center space-x-1">
+            <div className="w-4 h-4 rounded-full" style={{ backgroundColor: youColor }} />
+            <span className="text-xs" style={{ color: youColor }}>{`YOU: ${youSideLabel}`}</span>
+          </div>
+          <div className={`font-bold ${game?.turn === currentUserId ? 'text-[#00FF66] animate-pulse' : 'text-[#FF2E63]'}`}>
+            {game?.turn === currentUserId ? 'YOUR TURN' : 'ENEMY TURN'}
+          </div>
+        </div>
+        {/* Center: Action Points badge */}
+        <div className="px-3 py-1 bg-[#1A202C] border border-cyan-500/20 rounded-full font-semibold text-[#00D2FF]">
+          Action Points: {game?.actionPoints ?? 0} / 3
+        </div>
+        {/* End Turn button */}
+        <button
+          className={`px-3 py-1 rounded bg-[#00D2FF] text-white ${game?.turn === currentUserId ? '' : 'opacity-40 cursor-not-allowed'}`}
+          disabled={game?.turn !== currentUserId}
+          onClick={() => {
+            socket.emit('END_TURN', { roomId: gameData.roomId });
+          }}
+        >
+          END TURN
+        </button>
+      </div>
+
+      {/* Grid */}
+      <div className="grid grid-cols-5 gap-1">
+        {rows.map((y) =>
+          cols.map((x) => {
+            const unit = getUnitAt(x, y);
+            const moveHighlight = isValidMoveTarget(x, y);
+            const attackHighlight = unit && isValidAttackTarget(unit);
+            return (
+              <div
+                key={`${x}-${y}`}
+                className={`w-20 h-20 flex items-center justify-center relative border border-cyan-500/20 bg-[#1A202C] cursor-pointer ${moveHighlight ? 'ring-2 ring-[#00FF66]' : ''} ${attackHighlight ? 'ring-2 ring-[#FFB800]' : ''}`}
+                onClick={() => handleCellClick(x, y)}
+              >
+                {/* optional coordinates */}
+                <span className="absolute inset-0 flex items-center justify-center text-xs text-gray-600 opacity-30">
+                  {x},{y}
+                </span>
+                {unit && renderUnit(unit)}
+                {/* selected unit outline */}
+                {selectedUnit && unit && unit.id === selectedUnit && (
+                  <div className="absolute inset-0 border-2 border-[#00FF66] rounded" />
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Legend */}
+      <div className="mt-4 text-gray-300 text-sm w-full max-w-md">
+        <div className="flex items-center space-x-4 mb-2">
+          <div className="flex items-center space-x-1">
+            <div className="w-4 h-4 rounded-full bg-[#00D2FF] flex items-center justify-center text-white">
+              <svg viewBox="0 0 24 24" className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2 L12 22 M2 12 L22 12" /></svg>
+            </div>
+            <span>Assault</span>
+          </div>
+          <div className="flex items-center space-x-1">
+            <div className="w-4 h-4 rounded-full bg-[#00D2FF] flex items-center justify-center text-white">
+              <svg viewBox="0 0 24 24" className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="8" /><line x1="12" y1="4" x2="12" y2="20" /><line x1="4" y1="12" x2="20" y2="12" /></svg>
+            </div>
+            <span>Sniper</span>
+          </div>
+          <div className="flex items-center space-x-1">
+            <div className="w-4 h-4 rounded-full bg-[#00D2FF] flex items-center justify-center text-white">
+              <svg viewBox="0 0 24 24" className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+            </div>
+            <span>Support</span>
+          </div>
+        </div>
+        <div className="text-gray-500 text-xs">
+          Move: 1 AP | Attack: 2 AP
+        </div>
+      </div>
+    </div>
+  );
+}
