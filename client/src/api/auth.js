@@ -23,3 +23,19 @@ export async function login(username, password) {
   if (!res.ok) throw new Error(data.error || 'Login failed');
   return data.user;
 }
+
+export async function checkSession() {
+  const res = await fetch(`${API_URL}/auth/me`, {
+    credentials: 'include'
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  return data.user;
+}
+
+export async function logout() {
+  await fetch(`${API_URL}/auth/logout`, {
+    method: 'POST',
+    credentials: 'include'
+  });
+}

@@ -65,4 +65,43 @@ router.post('/login', async (req, res) => {
   }
 });
 
+// GET /me - check session and return user data
+router.get('/me', async (req, res) => {
+  try {
+    if (!req.session || !req.session.userId) {
+      return res.status(401).json({ success: false, error: 'Not authenticated' });
+    }
+    const result = await pool.query(
+      'SELECT id, username, elo_rating, wins, losses FROM users WHERE id = $1',
+      [req.session.userId]
+    );
+    if (result.rowCount === 0) {
+      return res.status(401).json({ success: false, error: 'Not authenticated' });
+    }
+    const user = result.rows[0];
+    return res.status(200).json({ success: true, user });
+  } catch (error) {
+    console.error('Me endpoint error:', error);
+    return res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// POST /logout - destroy session
+router.post('/logout', (req, res) => {
+  try {
+    req.session.destroy(err => {
+      if (err) {
+        console.error('Logout error:', err);
+        return res.status(500).json({ success: false, error: err.message });
+      }
+      // Optionally clear cookie (depends on session config)
+      res.clearCookie('connect.sid');
+      return res.status(200).json({ success: true });
+    });
+  } catch (error) {
+    console.error('Logout exception:', error);
+    return res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 module.exports = router;
