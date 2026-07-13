@@ -104,4 +104,82 @@ router.post('/logout', (req, res) => {
   }
 });
 
+// GET /leaderboard
+router.get('/leaderboard', async (req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT id, username, elo_rating, wins, losses FROM users ORDER BY elo_rating DESC LIMIT 50'
+    );
+    const leaderboard = result.rows.map((row, idx) => {
+      const matches_played = row.wins + row.losses;
+      const win_percent = matches_played > 0 ? Math.round((row.wins / matches_played) * 100) : 0;
+      return {
+        rank: idx + 1,
+        id: row.id,
+        username: row.username,
+        elo_rating: row.elo_rating,
+        wins: row.wins,
+        losses: row.losses,
+        matches_played,
+        win_percent
+      };
+    });
+    return res.status(200).json({ success: true, leaderboard });
+  } catch (error) {
+    console.error('Leaderboard error:', error);
+    return res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// GET /profile/:userId
+router.get('/profile/:userId', async (req, res) => {
+  try {
+    const userId = req.params.userId;
+    const userResult = await pool.query(
+      'SELECT id, username, elo_rating, wins, losses FROM users WHERE id = $1',
+      [userId]
+    );
+    if (userResult.rowCount === 0) {
+      return res.status(404).json({ success: false, error: 'User not found' });
+    }
+    const user = userResult.rows[0];
+    const matches_played = user.wins + user.losses;
+    const win_percent = matches_played > 0 ? Math.round((user.wins / matches_played) * 100) : 0;
+    const loss_percent = matches_played > 0 ? Math.round((user.losses / matches_played) * 100) : 0;
+    const rankResult = await pool.query(
+      'SELECT COUNT(*) + 1 as rank FROM users WHERE elo_rating > $1',
+      [user.elo_rating]
+    );
+    const rank = parseInt(rankResult.rows[0].rank, 10);
+    const historyResult = await pool.query(
+      'SELECT winner_id FROM match_history WHERE player1_id = $1 OR player2_id = $1 ORDER BY played_at DESC LIMIT 50',
+      [userId]
+    );
+    let current_streak = 0;
+    for (const row of historyResult.rows) {
+      if (row.winner_id === parseInt(userId, 10)) {
+        current_streak++;
+      } else {
+        break;
+      }
+    }
+    const profile = {
+      id: user.id,
+      username: user.username,
+      elo_rating: user.elo_rating,
+      wins: user.wins,
+      losses: user.losses,
+      matches_played,
+      win_percent,
+      loss_percent,
+      rank,
+      current_streak
+    };
+    return res.status(200).json({ success: true, profile });
+  } catch (error) {
+    console.error('Profile error:', error);
+    return res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 module.exports = router;

@@ -3,6 +3,8 @@ import AuthScreen from './components/AuthScreen';
 import HomeScreen from './components/HomeScreen';
 import MatchmakingScreen from './components/MatchmakingScreen';
 import BattleGrid from './components/BattleGrid';
+import LeaderboardScreen from './components/LeaderboardScreen';
+import ProfileScreen from './components/ProfileScreen';
 import { checkSession, logout } from './api/auth';
 import { socket } from './socket';
 
@@ -112,21 +114,40 @@ function App() {
     );
   }
 
-  if (screen === 'matchmaking') {
-    return (
-      <MatchmakingScreen
-        user={user}
-        onGameStarted={handleGameStarted}
-        onCancel={handleCancelSearch}
-      />
-    );
-  }
+    if (screen === 'matchmaking') {
+      return (
+        <MatchmakingScreen
+          user={user}
+          onGameStarted={handleGameStarted}
+          onCancel={handleCancelSearch}
+        />
+      );
+    }
+
+    if (screen === 'leaderboard') {
+      return (
+        <LeaderboardScreen
+          currentUserId={user.id}
+          onBack={() => setScreen('home')}
+        />
+      );
+    }
+
+    if (screen === 'profile') {
+      return (
+        <ProfileScreen
+          userId={user.id}
+          onBack={() => setScreen('home')}
+        />
+      );
+    }
 
   return (
     <HomeScreen
       user={user}
       onFindMatch={() => setScreen('matchmaking')}
-      onViewLeaderboard={() => console.log('Leaderboard coming next commit')}
+      onViewLeaderboard={() => setScreen('leaderboard')}
+      onViewProfile={() => setScreen('profile')}
       onLogout={handleLogout}
     />
   );

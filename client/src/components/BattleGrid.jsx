@@ -47,6 +47,16 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver }) {
     };
   }, [onGameOver, currentUserId, game.players]);
 
+  // Auto end turn when action points deplete
+  useEffect(() => {
+    if (game?.actionPoints <= 0 && game?.turn === currentUserId) {
+      const timer = setTimeout(() => {
+        socket.emit('END_TURN', { roomId: gameData.roomId });
+      }, 500);
+      return () => clearTimeout(timer);
+    }
+  }, [game?.actionPoints, game?.turn, currentUserId, gameData.roomId]);
+
   // ---------------------------------------------------------------------
   // Helper functions
   // ---------------------------------------------------------------------
@@ -137,7 +147,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver }) {
     const hpRatio = unit.maxHp ? unit.hp / unit.maxHp : 0;
     const svgMap = {
       Assault: (
-        <svg viewBox="0 0 24 24" className="w-4 h-4 text-white" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2 L12 22 M2 12 L22 12" /></svg>
+        <svg viewBox="0 0 24 24" className="w-4 h-4 text-white" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2 L20 6 L20 12 C20 17 16.5 20.5 12 22 C7.5 20.5 4 17 4 12 L4 6 Z" /></svg>
       ),
       Sniper: (
         <svg viewBox="0 0 24 24" className="w-4 h-4 text-white" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="8" /><line x1="12" y1="4" x2="12" y2="20" /><line x1="4" y1="12" x2="20" y2="12" /></svg>
@@ -238,7 +248,7 @@ export default function BattleGrid({ gameData, currentUserId, onGameOver }) {
         <div className="flex items-center space-x-4 mb-2">
           <div className="flex items-center space-x-1">
             <div className="w-4 h-4 rounded-full bg-[#00D2FF] flex items-center justify-center text-white">
-              <svg viewBox="0 0 24 24" className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2 L12 22 M2 12 L22 12" /></svg>
+              <svg viewBox="0 0 24 24" className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2 L20 6 L20 12 C20 17 16.5 20.5 12 22 C7.5 20.5 4 17 4 12 L4 6 Z" /></svg>
             </div>
             <span>Assault</span>
           </div>

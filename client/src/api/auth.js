@@ -39,3 +39,19 @@ export async function logout() {
     credentials: 'include'
   });
 }
+
+// Fetch leaderboard
+export async function getLeaderboard() {
+  const res = await fetch(`${API_URL}/auth/leaderboard`, { credentials: 'include' });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to load leaderboard');
+  return data.leaderboard;
+}
+
+// Fetch profile
+export async function getProfile(userId) {
+  const res = await fetch(`${API_URL}/auth/profile/${userId}`, { credentials: 'include' });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to load profile');
+  return data.profile;
+}

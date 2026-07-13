@@ -12,7 +12,11 @@ function initGameSockets(io) {
       socket.userId = userId;
       socket.username = username;
 
-      if (matchmakingQueue.find(p => p.socketId === socket.id)) return;
+      // Remove stale entries: disconnected sockets or duplicate entries for this user
+      matchmakingQueue = matchmakingQueue.filter(p => {
+        const stillConnected = io.sockets.sockets.get(p.socketId);
+        return stillConnected && p.userId !== userId;
+      });
 
       matchmakingQueue.push({ socketId: socket.id, userId, username });
 

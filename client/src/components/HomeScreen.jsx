@@ -1,6 +1,6 @@
 import React from 'react';
 
-function HomeScreen({ user, onFindMatch, onViewLeaderboard, onLogout }) {
+function HomeScreen({ user, onFindMatch, onViewLeaderboard, onViewProfile, onLogout }) {
   return (
     <div className="min-h-screen bg-[#0B0E14] flex flex-col items-center justify-center text-center">
       {/* Fixed Logout button */}
@@ -22,21 +22,29 @@ function HomeScreen({ user, onFindMatch, onViewLeaderboard, onLogout }) {
         <p className="text-gray-400 text-sm">Wins: {user.wins} | Losses: {user.losses}</p>
       </div>
 
-      {/* Find Match Button */}
-      <button
-        className="bg-[#00D2FF] text-[#0B0E14] font-bold px-8 py-4 rounded-lg text-xl hover:bg-[#00B2FF] transition mb-4"
-        onClick={onFindMatch}
-      >
-        FIND MATCH
-      </button>
+       {/* Button Section */}
+       <div className="flex flex-col items-center gap-3 w-72">
+         <button
+           className="w-full bg-[#00D2FF] text-[#0B0E14] font-bold px-8 py-4 rounded-lg text-xl hover:bg-[#00B2FF] transition"
+           onClick={onFindMatch}
+         >
+           FIND MATCH
+         </button>
 
-      {/* Leaderboard Button */}
-      <button
-        className="bg-[#1A202C] border border-cyan-500/20 text-[#00D2FF] px-6 py-2 rounded hover:bg-[#252b3d] transition"
-        onClick={onViewLeaderboard}
-      >
-        LEADERBOARD
-      </button>
+         <button
+           className="w-full bg-[#1A202C] border border-cyan-500/20 text-[#00D2FF] px-6 py-2.5 rounded hover:bg-[#252b3d] transition"
+           onClick={onViewLeaderboard}
+         >
+           LEADERBOARD
+         </button>
+
+         <button
+           className="w-full bg-[#1A202C] border border-cyan-500/20 text-[#00D2FF] px-6 py-2.5 rounded hover:bg-[#252b3d] transition"
+           onClick={onViewProfile}
+         >
+           MY PROFILE
+         </button>
+       </div>
     </div>
   );
 }
