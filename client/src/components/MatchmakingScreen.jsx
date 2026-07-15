@@ -1,24 +1,23 @@
 import { useEffect } from 'react';
 import { socket } from '../socket';
 
-export default function MatchmakingScreen({ user, onGameStarted, onCancel }) {
+export default function MatchmakingScreen({ user, onTossStart, onCancel }) {
   useEffect(() => {
     if (!socket.connected) {
       socket.connect();
     }
-    // Emit request to find a match
     socket.emit('FIND_MATCH', { userId: user.id, username: user.username });
 
-    const handleGameStarted = (data) => {
-      onGameStarted(data);
+    const handleTossStart = (data) => {
+      onTossStart(data);
     };
-    socket.on('GAME_STARTED', handleGameStarted);
+    socket.on('TOSS_START', handleTossStart);
 
-    // Cleanup listener on unmount (keep socket connection alive)
     return () => {
-      socket.off('GAME_STARTED', handleGameStarted);
+      socket.off('TOSS_START', handleTossStart);
+      socket.emit('CANCEL_MATCH', { userId: user.id });
     };
-  }, [user, onGameStarted]);
+  }, [user, onTossStart]);
 
   return (
     <div className="min-h-screen bg-[#0B0E14] flex flex-col items-center justify-center space-y-6">
@@ -29,16 +28,16 @@ export default function MatchmakingScreen({ user, onGameStarted, onCancel }) {
       <div className="text-white">
         {user.username} (ELO: {user.elo_rating})
       </div>
-        <div className="border-4 border-[#00D2FF] rounded-full w-12 h-12 animate-spin"></div>
-        <button
-          className="mt-4 px-4 py-2 bg-[#1A202C] border border-[#FF2E63] text-[#FF2E63] rounded hover:bg-[#FF2E63] hover:text-[#0B0E14] transition"
-          onClick={() => {
-            socket.emit('CANCEL_MATCH', { userId: user.id });
-            if (onCancel) onCancel();
-          }}
-        >
-          Cancel Search
-        </button>
+      <div className="border-4 border-[#00D2FF] rounded-full w-12 h-12 animate-spin"></div>
+      <button
+        className="mt-4 px-4 py-2 bg-[#1A202C] border border-[#FF2E63] text-[#FF2E63] rounded hover:bg-[#FF2E63] hover:text-[#0B0E14] transition"
+        onClick={() => {
+          socket.emit('CANCEL_MATCH', { userId: user.id });
+          if (onCancel) onCancel();
+        }}
+      >
+        Cancel Search
+      </button>
     </div>
   );
 }

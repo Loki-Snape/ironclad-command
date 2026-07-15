@@ -2,6 +2,7 @@ const { calculateElo } = require('../utils/elo');
 const pool = require('../config/db');
 
 let matchmakingQueue = [];
+const pendingTosses = {};
 const activeGames = {};
 
 function initGameSockets(io) {
@@ -12,7 +13,6 @@ function initGameSockets(io) {
       socket.userId = userId;
       socket.username = username;
 
-      // Remove stale entries: disconnected sockets or duplicate entries for this user
       matchmakingQueue = matchmakingQueue.filter(p => {
         const stillConnected = io.sockets.sockets.get(p.socketId);
         return stillConnected && p.userId !== userId;
@@ -25,10 +25,12 @@ function initGameSockets(io) {
         const p2 = matchmakingQueue.shift();
         const roomId = `room_${p1.userId}_${p2.userId}_${Date.now()}`;
 
-        activeGames[roomId] = {
-          players: { p1, p2 },
-          turn: p1.userId,
-          actionPoints: 3,
+        const ioP1 = io.sockets.sockets.get(p1.socketId);
+        const ioP2 = io.sockets.sockets.get(p2.socketId);
+        if (ioP1) ioP1.join(roomId);
+        if (ioP2) ioP2.join(roomId);
+
+        const gameSetup = {
           units: [
             { id: 'p1_1', owner: p1.userId, type: 'Assault', hp: 100, maxHp: 100, x: 0, y: 0, atk: 35, range: 1 },
             { id: 'p1_2', owner: p1.userId, type: 'Sniper', hp: 60, maxHp: 60, x: 2, y: 0, atk: 45, range: 3 },
@@ -39,29 +41,68 @@ function initGameSockets(io) {
           ]
         };
 
-        const ioP1 = io.sockets.sockets.get(p1.socketId);
-        const ioP2 = io.sockets.sockets.get(p2.socketId);
+        pendingTosses[roomId] = { players: { p1, p2 }, guesses: {}, gameSetup };
 
-        if (ioP1) ioP1.join(roomId);
-        if (ioP2) ioP2.join(roomId);
+        io.to(roomId).emit('TOSS_START', {
+          roomId,
+          players: {
+            p1: { userId: p1.userId, username: p1.username },
+            p2: { userId: p2.userId, username: p2.username }
+          }
+        });
+        console.log('Toss started for room:', roomId);
+      }
+    });
 
-        io.to(roomId).emit('GAME_STARTED', { roomId, gameState: activeGames[roomId] });
-        console.log('Match started:', roomId);
+    socket.on('SUBMIT_GUESS', ({ roomId, guess }) => {
+      const toss = pendingTosses[roomId];
+      if (!toss) return;
+      const clampedGuess = Math.max(1, Math.min(100, parseInt(guess, 10) || 1));
+      toss.guesses[socket.userId] = clampedGuess;
+
+      const p1Id = toss.players.p1.userId;
+      const p2Id = toss.players.p2.userId;
+
+      if (toss.guesses[p1Id] !== undefined && toss.guesses[p2Id] !== undefined) {
+        const target = Math.floor(Math.random() * 100) + 1;
+        const p1Diff = Math.abs(toss.guesses[p1Id] - target);
+        const p2Diff = Math.abs(toss.guesses[p2Id] - target);
+
+        let winnerId;
+        if (p1Diff < p2Diff) winnerId = p1Id;
+        else if (p2Diff < p1Diff) winnerId = p2Id;
+        else winnerId = Math.random() < 0.5 ? p1Id : p2Id;
+
+        activeGames[roomId] = {
+          players: toss.players,
+          turn: winnerId,
+          actionPoints: 3,
+          units: toss.gameSetup.units
+        };
+
+        io.to(roomId).emit('TOSS_RESULT', {
+          target,
+          p1Guess: toss.guesses[p1Id],
+          p2Guess: toss.guesses[p2Id],
+          winnerId
+        });
+
+        delete pendingTosses[roomId];
+
+        setTimeout(() => {
+          io.to(roomId).emit('GAME_STARTED', { roomId, gameState: activeGames[roomId] });
+        }, 3000);
       }
     });
 
     socket.on('MOVE_UNIT', ({ roomId, unitId, targetX, targetY }) => {
       const game = activeGames[roomId];
       if (!game || game.turn !== socket.userId || game.actionPoints < 1) return;
-
       if (targetX < 0 || targetX > 4 || targetY < 0 || targetY > 4) return;
-
       const unit = game.units.find(u => u.id === unitId && u.owner === socket.userId);
       if (!unit || unit.hp <= 0) return;
-
       const dist = Math.abs(unit.x - targetX) + Math.abs(unit.y - targetY);
       const occupied = game.units.some(u => u.x === targetX && u.y === targetY && u.hp > 0);
-
       if (dist === 1 && !occupied) {
         unit.x = targetX;
         unit.y = targetY;
@@ -73,23 +114,17 @@ function initGameSockets(io) {
     socket.on('ATTACK_UNIT', ({ roomId, attackerId, targetId }) => {
       const game = activeGames[roomId];
       if (!game || game.turn !== socket.userId || game.actionPoints < 2) return;
-
       const attacker = game.units.find(u => u.id === attackerId && u.owner === socket.userId);
       const target = game.units.find(u => u.id === targetId);
       if (!attacker || !target || attacker.hp <= 0 || target.hp <= 0) return;
       if (target.owner === socket.userId) return;
-
       const dist = Math.abs(attacker.x - target.x) + Math.abs(attacker.y - target.y);
       if (dist > attacker.range) return;
-
       target.hp = Math.max(0, target.hp - attacker.atk);
       game.actionPoints -= 2;
-
       io.to(roomId).emit('STATE_UPDATED', game);
-
       const p1Alive = game.units.some(u => u.owner === game.players.p1.userId && u.hp > 0);
       const p2Alive = game.units.some(u => u.owner === game.players.p2.userId && u.hp > 0);
-
       if (!p1Alive || !p2Alive) {
         const winnerId = p1Alive ? game.players.p1.userId : game.players.p2.userId;
         const loserId = p1Alive ? game.players.p2.userId : game.players.p1.userId;
@@ -100,7 +135,6 @@ function initGameSockets(io) {
     socket.on('END_TURN', ({ roomId }) => {
       const game = activeGames[roomId];
       if (!game || game.turn !== socket.userId) return;
-
       game.turn = game.turn === game.players.p1.userId ? game.players.p2.userId : game.players.p1.userId;
       game.actionPoints = 3;
       io.to(roomId).emit('STATE_UPDATED', game);
@@ -117,13 +151,10 @@ async function endGame(io, roomId, game, winnerId, loserId) {
   try {
     const p1Result = await pool.query('SELECT elo_rating FROM users WHERE id = $1', [game.players.p1.userId]);
     const p2Result = await pool.query('SELECT elo_rating FROM users WHERE id = $1', [game.players.p2.userId]);
-
     const p1Elo = p1Result.rows[0].elo_rating;
     const p2Elo = p2Result.rows[0].elo_rating;
-
     const p1Won = winnerId === game.players.p1.userId ? 1 : 0;
     const eloResult = calculateElo(p1Elo, p2Elo, p1Won);
-
     await pool.query(
       'UPDATE users SET elo_rating = $1, wins = wins + $2, losses = losses + $3 WHERE id = $4',
       [eloResult.newRatingA, p1Won, p1Won ? 0 : 1, game.players.p1.userId]
@@ -132,19 +163,16 @@ async function endGame(io, roomId, game, winnerId, loserId) {
       'UPDATE users SET elo_rating = $1, wins = wins + $2, losses = losses + $3 WHERE id = $4',
       [eloResult.newRatingB, p1Won ? 0 : 1, p1Won, game.players.p2.userId]
     );
-
     await pool.query(
       `INSERT INTO match_history (player1_id, player2_id, winner_id, p1_elo_before, p2_elo_before, p1_elo_change, p2_elo_change)
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [game.players.p1.userId, game.players.p2.userId, winnerId, p1Elo, p2Elo, eloResult.changeA, eloResult.changeB]
     );
-
     io.to(roomId).emit('GAME_OVER', {
       winnerId,
       loserId,
       eloChanges: { p1: eloResult.changeA, p2: eloResult.changeB }
     });
-
     delete activeGames[roomId];
   } catch (error) {
     console.error('Error ending game:', error);

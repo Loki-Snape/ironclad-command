@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import AuthScreen from './components/AuthScreen';
 import HomeScreen from './components/HomeScreen';
 import MatchmakingScreen from './components/MatchmakingScreen';
+import TossScreen from './components/TossScreen';
 import BattleGrid from './components/BattleGrid';
 import LeaderboardScreen from './components/LeaderboardScreen';
 import ProfileScreen from './components/ProfileScreen';
@@ -11,7 +12,8 @@ import { socket } from './socket';
 function App() {
   const [user, setUser] = useState(null);
   const [checkingSession, setCheckingSession] = useState(true);
-  const [screen, setScreen] = useState('home'); // 'home' | 'matchmaking' | 'battle' | 'gameover'
+  const [screen, setScreen] = useState('home');
+  const [tossData, setTossData] = useState(null);
   const [gameData, setGameData] = useState(null);
   const [gameResult, setGameResult] = useState(null);
 
@@ -33,6 +35,7 @@ function App() {
     if (socket.connected) socket.disconnect();
     setUser(null);
     setScreen('home');
+    setTossData(null);
     setGameData(null);
     setGameResult(null);
   };
@@ -50,7 +53,7 @@ function App() {
   const handlePlayAgain = () => {
     setGameData(null);
     setGameResult(null);
-    setScreen('matchmaking');
+    setScreen('home');
   };
 
   const handleCancelSearch = () => {
@@ -114,33 +117,43 @@ function App() {
     );
   }
 
-    if (screen === 'matchmaking') {
-      return (
-        <MatchmakingScreen
-          user={user}
-          onGameStarted={handleGameStarted}
-          onCancel={handleCancelSearch}
-        />
-      );
-    }
+  if (screen === 'toss' && tossData) {
+    return (
+      <TossScreen
+        tossData={tossData}
+        currentUserId={user.id}
+        onGameStarted={handleGameStarted}
+      />
+    );
+  }
 
-    if (screen === 'leaderboard') {
-      return (
-        <LeaderboardScreen
-          currentUserId={user.id}
-          onBack={() => setScreen('home')}
-        />
-      );
-    }
+  if (screen === 'matchmaking') {
+    return (
+      <MatchmakingScreen
+        user={user}
+        onTossStart={(data) => { setTossData(data); setScreen('toss'); }}
+        onCancel={handleCancelSearch}
+      />
+    );
+  }
 
-    if (screen === 'profile') {
-      return (
-        <ProfileScreen
-          userId={user.id}
-          onBack={() => setScreen('home')}
-        />
-      );
-    }
+  if (screen === 'leaderboard') {
+    return (
+      <LeaderboardScreen
+        currentUserId={user.id}
+        onBack={() => setScreen('home')}
+      />
+    );
+  }
+
+  if (screen === 'profile') {
+    return (
+      <ProfileScreen
+        userId={user.id}
+        onBack={() => setScreen('home')}
+      />
+    );
+  }
 
   return (
     <HomeScreen
