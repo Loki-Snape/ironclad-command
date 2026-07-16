@@ -315,6 +315,9 @@ Players select a custom 3-unit deck from a pool of 6 unit types before matchmaki
 
 **Tie/draw resolution**: a formal draw condition for cases with no clear winner (e.g., mutual destruction from a bomber's blast, or a stalemate between units with no offensive capability), including an ELO adjustment formula for drawn matches.
 
+**Disconnect Handling**
+Currently, if a player disconnects or closes their tab mid-match, their opponent is left stuck in an unresponsive game with no way to proceed. Planned fix: detect mid-game disconnects via Socket.io's `disconnect` event, start a short grace-period timer (e.g., 30-60 seconds) to allow for reconnection, and if the player doesn't return in time, automatically award the win to the remaining player, update their ELO/stats accordingly, and clean up the abandoned match from server memory.
+
 ### Other Future Ideas
 - Spectator mode for watching ongoing matches
 - Match history log with replay of past games
