@@ -8,7 +8,8 @@ const session = require('express-session');
 const authRoutes = require('./routes/auth');
 const initGameSockets = require('./sockets/gameSocket');
 const app = express();
-app.use(cors({ origin: 'http://localhost:5173', credentials: true }));
+const allowedOrigin = process.env.FRONTEND_URL || 'http://localhost:5173';
+app.use(cors({ origin: allowedOrigin, credentials: true }));
 app.use(express.json());
 app.use(session({
   secret: process.env.SESSION_SECRET,
@@ -34,7 +35,7 @@ app.get('/db-test', async (req, res) => {
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: 'http://localhost:5173',
+    origin: allowedOrigin,
     methods: ['GET', 'POST']
   }
 });
