@@ -151,6 +151,7 @@ ironclad-command/
 │   │   └── socket.js        # Socket.io client singleton
 │   └── .env                 # Environment variables (not committed)
 └── README.md
+```
 
 
 ---
