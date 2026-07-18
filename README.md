@@ -124,20 +124,20 @@ NewRating(A) = RatingA + K * (ActualScore(A) - Expected(A))
 ironclad-command/
 ├── backend/
 │   ├── config/
-│   │   └── db.js                 # PostgreSQL connection pooling
+│   │   └── db.js            # PostgreSQL connection pool
 │   ├── routes/
-│   │   └── auth.js               # Auth, profile, and leaderboard endpoints
+│   │   └── auth.js          # Signup, login, session, leaderboard, profile endpoints
 │   ├── sockets/
-│   │   └── gameSocket.js         # Matchmaking, toss, and combat state machine
+│   │   └── gameSocket.js    # Matchmaking, toss, combat, turn logic
 │   ├── utils/
-│   │   └── elo.js                # Pure ELO rating calculations
-│   ├── schema.sql                # Database schema definition
-│   ├── server.js                 # Express + Socket.io entry point
-│   └── .env                      # Local server configuration (Ignored)
+│   │   └── elo.js           # ELO rating calculation
+│   ├── .env                 # Environment variables (not committed)
+│   ├── schema.sql           # Database schema
+│   └── server.js            # Express + Socket.io entry point
 ├── client/
 │   ├── src/
 │   │   ├── api/
-│   │   │   └── auth.js           # Network request layers
+│   │   │   └── auth.js      # Frontend API helper functions
 │   │   ├── components/
 │   │   │   ├── AuthScreen.jsx
 │   │   │   ├── HomeScreen.jsx
@@ -146,10 +146,10 @@ ironclad-command/
 │   │   │   ├── BattleGrid.jsx
 │   │   │   ├── LeaderboardScreen.jsx
 │   │   │   └── ProfileScreen.jsx
-│   │   ├── App.jsx               # UI Core routing & state coordinator
-│   │   ├── socket.js             # Shared Socket.io client instance
-│   │   └── index.css             # Tailwind & global design tokens
-│   └── .env                      # Frontend environment keys (Ignored)
+│   │   ├── App.jsx          # Screen routing / state machine
+│   │   ├── index.css        # Tailwind + global styles
+│   │   └── socket.js        # Socket.io client singleton
+│   └── .env                 # Environment variables (not committed)
 └── README.md
 
 
