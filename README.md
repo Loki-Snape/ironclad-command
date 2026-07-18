@@ -120,37 +120,36 @@ NewRating(A) = RatingA + K * (ActualScore(A) - Expected(A))
 
 ## Folder Structure
 
+```text
 ironclad-command/
 ├── backend/
-│ ├── config/
-│ │ └── db.js # PostgreSQL connection pool
-│ ├── routes/
-│ │ └── auth.js # Signup, login, session, leaderboard, profile endpoints
-│ ├── sockets/
-│ │ └── gameSocket.js # Matchmaking, toss, combat, turn logic
-│ ├── utils/
-│ │ └── elo.js # ELO rating calculation
-│ ├── schema.sql # Database schema
-│ ├── server.js # Express + Socket.io entry point
-│ └── .env # Environment variables (not committed)
-│
+│   ├── config/
+│   │   └── db.js                 # PostgreSQL connection pooling
+│   ├── routes/
+│   │   └── auth.js               # Auth, profile, and leaderboard endpoints
+│   ├── sockets/
+│   │   └── gameSocket.js         # Matchmaking, toss, and combat state machine
+│   ├── utils/
+│   │   └── elo.js                # Pure ELO rating calculations
+│   ├── schema.sql                # Database schema definition
+│   ├── server.js                 # Express + Socket.io entry point
+│   └── .env                      # Local server configuration (Ignored)
 ├── client/
-│ ├── src/
-│ │ ├── api/
-│ │ │ └── auth.js # Frontend API helper functions
-│ │ ├── components/
-│ │ │ ├── AuthScreen.jsx
-│ │ │ ├── HomeScreen.jsx
-│ │ │ ├── MatchmakingScreen.jsx
-│ │ │ ├── TossScreen.jsx
-│ │ │ ├── BattleGrid.jsx
-│ │ │ ├── LeaderboardScreen.jsx
-│ │ │ └── ProfileScreen.jsx
-│ │ ├── App.jsx # Screen routing / state machine
-│ │ ├── socket.js # Socket.io client singleton
-│ │ └── index.css # Tailwind + global styles
-│ └── .env # Environment variables (not committed)
-│
+│   ├── src/
+│   │   ├── api/
+│   │   │   └── auth.js           # Network request layers
+│   │   ├── components/
+│   │   │   ├── AuthScreen.jsx
+│   │   │   ├── HomeScreen.jsx
+│   │   │   ├── MatchmakingScreen.jsx
+│   │   │   ├── TossScreen.jsx
+│   │   │   ├── BattleGrid.jsx
+│   │   │   ├── LeaderboardScreen.jsx
+│   │   │   └── ProfileScreen.jsx
+│   │   ├── App.jsx               # UI Core routing & state coordinator
+│   │   ├── socket.js             # Shared Socket.io client instance
+│   │   └── index.css             # Tailwind & global design tokens
+│   └── .env                      # Frontend environment keys (Ignored)
 └── README.md
 
 
