@@ -3,6 +3,7 @@ const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
 const cors = require('cors');
+const pool = require('./config/db');
 
 const app = express();
 app.use(cors({ origin: 'http://localhost:3000' }));
@@ -10,6 +11,16 @@ app.use(express.json());
 
 app.get('/', (req, res) => {
   res.json({ message: 'Ironclad Command Backend Running' });
+});
+
+app.get('/db-test', async (req, res) => {
+  try {
+    const result = await pool.query('SELECT NOW() as current_time');
+    res.json({ success: true, time: result.rows[0].current_time });
+  } catch (error) {
+    console.error('DB test error:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
 });
 
 const server = http.createServer(app);
