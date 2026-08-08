@@ -6,6 +6,7 @@ const cors = require('cors');
 const pool = require('./config/db');
 const session = require('express-session');
 const authRoutes = require('./routes/auth');
+const initGameSockets = require('./sockets/gameSocket');
 const app = express();
 app.use(cors({ origin: 'http://localhost:3000' }));
 app.use(express.json());
@@ -38,12 +39,7 @@ const io = new Server(server, {
   }
 });
 
-io.on('connection', (socket) => {
-  console.log('Socket.io client connected:', socket.id);
-  socket.on('disconnect', () => {
-    console.log('Socket.io client disconnected:', socket.id);
-  });
-});
+initGameSockets(io);
 
 const PORT = process.env.PORT || 5000;
 server.listen(PORT, () => {
