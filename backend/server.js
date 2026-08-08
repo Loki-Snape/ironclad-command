@@ -4,11 +4,18 @@ const http = require('http');
 const { Server } = require('socket.io');
 const cors = require('cors');
 const pool = require('./config/db');
-
+const session = require('express-session');
+const authRoutes = require('./routes/auth');
 const app = express();
 app.use(cors({ origin: 'http://localhost:3000' }));
 app.use(express.json());
-
+app.use(session({
+  secret: process.env.SESSION_SECRET,
+  resave: false,
+  saveUninitialized: false,
+  cookie: { secure: false, maxAge: 24 * 60 * 60 * 1000 }
+}));
+app.use('/api/auth', authRoutes);
 app.get('/', (req, res) => {
   res.json({ message: 'Ironclad Command Backend Running' });
 });
