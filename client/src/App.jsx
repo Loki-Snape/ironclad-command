@@ -18,10 +18,10 @@ function App() {
   const [gameResult, setGameResult] = useState(null);
 
   useEffect(() => {
-    checkSession().then((u) => {
-      setUser(u);
-      setCheckingSession(false);
-    });
+    checkSession()
+      .then((u) => setUser(u))
+      .catch(() => setUser(null))
+      .finally(() => setCheckingSession(false));
   }, []);
 
   const getEloChange = () => {
